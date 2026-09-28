@@ -1,0 +1,15 @@
+# Secrets : ne jamais publier
+.env
+backend/google.json
+*.json.key
+
+# Données et fichiers générés
+backend/venv/
+backend/voices/
+outils/echantillons_voix/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+*.log
+.env.local
