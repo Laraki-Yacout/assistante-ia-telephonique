@@ -4,11 +4,13 @@ backend/google.json
 *.json.key
 
 # Données et fichiers générés
+*.db
 backend/venv/
 backend/voices/
 outils/echantillons_voix/
 __pycache__/
 .pytest_cache/
+backend/google*.json
 .venv/
 venv/
 *.log
