@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistante IA téléphonique</title>
+<style>
+  :root { --fond:#f5f6f8; --carte:#fff; --texte:#1d2330; --doux:#6b7280; --accent:#2f5bea; --bord:#e3e6eb; --ok:#14804a; --ko:#c0392b; --att:#a15c00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--fond); color:var(--texte); }
+  header { background:var(--carte); border-bottom:1px solid var(--bord); padding:14px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:17px; margin:0; } header small { color:var(--doux); font-weight:400; margin-left:8px; }
+  main { max-width:1000px; margin:24px auto; padding:0 16px; }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:20px; margin-bottom:16px; }
+  h2 { font-size:16px; margin:0 0 6px; } .aide { color:var(--doux); font-size:13px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--doux); margin:10px 0 4px; }
+  input, textarea, select { width:100%; padding:9px 10px; border:1px solid var(--bord); border-radius:7px; font:inherit; font-size:14px; background:#fff; }
+  textarea { min-height:260px; font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+  textarea.court { min-height:110px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:7px; padding:9px 16px; font:inherit; font-size:14px; cursor:pointer; white-space:nowrap; }
+  button.secondaire { background:transparent; color:var(--accent); border:1px solid var(--bord); }
+  button.petit { padding:5px 10px; font-size:13px; }
+  button.danger { color:var(--ko); }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--bord); vertical-align:middle; }
+  th { color:var(--doux); font-weight:500; font-size:12px; text-transform:uppercase; }
+  td select { width:auto; padding:5px 8px; }
+  tr.cliquable { cursor:pointer; } tr.cliquable:hover { background:#f0f3ff; }
+  .onglets { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .onglets button { background:transparent; color:var(--doux); border:1px solid transparent; }
+  .onglets button.actif { background:var(--carte); color:var(--texte); border-color:var(--bord); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:16px; }
+  .stat b { display:block; font-size:24px; } .stat span { color:var(--doux); font-size:13px; }
+  .chat { height:340px; overflow-y:auto; border:1px solid var(--bord); border-radius:7px; padding:12px; background:var(--fond); margin-bottom:10px; }
+  .bulle { max-width:75%; padding:8px 12px; border-radius:12px; margin:6px 0; font-size:14px; line-height:1.4; }
+  .bulle.ia { background:var(--carte); border:1px solid var(--bord); }
+  .bulle.appelant { background:var(--accent); color:#fff; margin-left:auto; }
+  .ligne { display:flex; gap:8px; align-items:flex-end; } .ligne > * { flex:1; } .ligne > button, .ligne > .fixe { flex:0 0 auto; }
+  .msg { font-size:13px; margin-top:8px; } .msg.ok { color:var(--ok); } .msg.ko { color:var(--ko); }
+  .badge { font-size:12px; padding:2px 8px; border-radius:20px; background:#eef0f3; color:var(--doux); white-space:nowrap; }
+  .badge.vert { background:#e8f5ee; color:var(--ok); } .badge.rouge { background:#fbeaea; color:var(--ko); }
+  .badge.orange { background:#fdf3e3; color:var(--att); } .badge.bleu { background:#e9efff; color:var(--accent); }
+  .badge.violet { background:#f1e9fe; color:#6d28d9; } .badge.sarcelle { background:#e0f5f3; color:#0f766e; }
+  .sous { display:block; font-size:12px; color:var(--doux); margin-top:3px; }
+  tr.annule td { opacity:.55; } tr.annule td:first-child { text-decoration:line-through; }
+  .legende { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .resume { color:var(--doux); font-size:13px; }
+  .campagne { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .heures { display:flex; gap:8px; align-items:center; font-size:14px; } .heures input { width:70px; }
+  .bouton-lien { display:inline-block; text-decoration:none; border:1px solid var(--bord); border-radius:7px; padding:9px 16px; font-size:14px; color:var(--accent); }
+  .appel-vocal { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#f0f3ff; border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:14px; }
+  .viz { --serie-1:#257de0; --serie-2:#f47230; --neutre:#c4c8cf; --negatif:#ec4647; --grille:#eceef1; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:14px 16px; }
+  .kpi b { display:block; font-size:26px; letter-spacing:-.01em; } .kpi span { color:var(--doux); font-size:13px; }
+  .kpi small { display:block; color:var(--doux); font-size:12px; margin-top:2px; }
+  .grille-viz { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:16px; }
+  .legende-viz { display:flex; gap:14px; font-size:12px; color:var(--doux); margin:4px 0 8px; }
+  .legende-viz i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  svg.graphe { width:100%; height:auto; display:block; } svg.graphe text { fill:#6b7280; font-size:11px; }
+  svg.graphe rect.barre:hover { opacity:.75; }
+  .periode button { background:transparent; color:var(--doux); border:1px solid var(--bord); padding:6px 12px; }
+  .periode button.actif { background:var(--texte); color:#fff; border-color:var(--texte); }
+  .cache { display:none !important; }
+  #connexion { max-width:380px; margin:80px auto; }
+</style>
+</head>
+<body>
+
+<!-- ========== CONNEXION ========== -->
+<div id="connexion" class="carte">
+  <h2>Connexion</h2>
+  <form id="formConnexion">
+    <label>Email</label><input id="email" type="email" required>
+    <label>Mot de passe</label><input id="mdp" type="password" required>
+    <p><button type="submit">Se connecter</button></p>
+    <div id="erreurConnexion" class="msg ko"></div>
+  </form>
+</div>
+
+<div id="appli" class="cache">
+  <header><h1><span id="titre">Assistante IA</span><small id="sousTitre"></small></h1>
+    <div class="ligne" style="flex:0 0 auto"><a class="secondaire bouton-lien" href="/demo.html" target="_blank">Page de démo ↗</a>
+    <button class="secondaire" onclick="deconnexion()">Déconnexion</button></div></header>
+  <main>
+
+  <!-- ========== ADMIN ========== -->
+  <section id="vueAdmin" class="cache">
+    <div class="carte">
+      <h2>Ajouter un client</h2>
+      <form id="formClient">
+        <div class="ligne">
+          <div><label>Nom de l'entreprise</label><input id="cNom" required></div>
+          <div><label>Email</label><input id="cEmail" type="email" required></div>
+          <div><label>Mot de passe (6 car. min.)</label><input id="cMdp" required minlength="6"></div>
+        </div>
+        <div class="ligne">
+          <div><label>Ce que fait l'IA</label>
+            <select id="cMode">
+              <option value="reception">Répond aux appels</option>
+              <option value="appels">Appelle des contacts</option>
+              <option value="les_deux">Les deux</option>
+            </select></div>
+          <div><label>Numéro de la ligne IA (pour recevoir)</label><input id="cNumero" placeholder="212522000000"></div>
+          <button type="submit">Créer le client</button>
+        </div>
+        <div id="msgClient" class="msg"></div>
+      </form>
+    </div>
+    <div class="carte">
+      <h2>Clients</h2>
+      <table><thead><tr><th>Entreprise</th><th>Email</th><th>Numéro</th><th>Ce que fait l'IA</th><th>Démo publique</th><th>Statut</th><th></th></tr></thead>
+      <tbody id="listeClients"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ========== CLIENT ========== -->
+  <section id="vueClient" class="cache">
+    <div class="onglets">
+      <button data-onglet="appels" class="actif">Appels</button>
+      <button data-onglet="statistiques">Statistiques</button>
+      <button data-onglet="scenario">Scénario</button>
+      <button data-onglet="contacts" class="siAppelle">Contacts à appeler</button>
+      <button data-onglet="rendezvous">Rendez-vous</button>
+      <button data-onglet="connaissances">Connaissances <span id="compteQuestions" class="badge orange cache"></span></button>
+      <button data-onglet="tester">Tester</button>
+      <button data-onglet="parametres">Paramètres</button>
+    </div>
+
+    <!-- Appels -->
+    <div id="ongletAppels">
+      <div class="stats">
+        <div class="stat"><b id="sJour">–</b><span>appels aujourd'hui</span></div>
+        <div class="stat"><b id="sRecus">–</b><span>appels reçus</span></div>
+        <div class="stat"><b id="sEmis">–</b><span>appels émis par l'IA</span></div>
+        <div class="stat"><b id="sMinutes">–</b><span>minutes utilisées</span></div>
+      </div>
+      <div class="carte">
+        <h2>Derniers appels</h2>
+        <table><thead><tr><th>Type</th><th>Date</th><th>Numéro</th><th>Durée</th><th>Résumé</th></tr></thead>
+        <tbody id="listeAppels"></tbody></table>
+      </div>
+      <div id="detailAppel" class="carte cache">
+        <h2>Conversation</h2><div id="conversation" class="chat"></div>
+      </div>
+    </div>
+
+    <!-- Scénario -->
+    <div id="ongletScenario" class="cache">
+      <div class="carte" id="carteVoix">
+        <h2>Ton assistante</h2>
+        <p class="aide">Son prénom (affiché sur la page de démo) et sa voix. Clique sur « Écouter » pour l'entendre.</p>
+        <div class="ligne">
+          <div style="flex:0 0 200px"><label>Prénom</label><input id="nomAssistante" maxlength="60" placeholder="Sara"></div>
+          <div id="zoneVoix"><label>Voix</label><div class="ligne">
+          <select id="voix"></select>
+          <button class="secondaire" id="boutonEcouter" onclick="ecouterVoix()">▶ Écouter</button>
+        </div></div></div>
+      </div>
+      <div class="carte siRecoit">
+        <h2>Quand quelqu'un vous appelle</h2>
+        <p class="aide">L'IA décroche et suit ce scénario.</p>
+        <label>Première phrase (dite en décrochant)</label><input id="premierePhrase">
+        <label>Scénario : rôle, étapes, informations, règles</label><textarea id="scenario"></textarea>
+      </div>
+      <div class="carte siAppelle">
+        <h2>Quand l'IA appelle vos contacts</h2>
+        <p class="aide">Écris <b>{nom}</b> pour insérer le nom du contact dans la première phrase.</p>
+        <label>Première phrase (dite quand la personne décroche)</label><input id="premierePhraseSortante">
+        <label>Scénario : but de l'appel, étapes, règles</label><textarea id="scenarioSortant"></textarea>
+      </div>
+      <div class="carte">
+        <h2>Mots importants</h2>
+        <p class="aide">Noms, lieux ou mots que vos interlocuteurs risquent de dire (noms des médecins, quartier, produits…).
+          L'IA les comprendra mieux. Sépare-les par des virgules.</p>
+        <textarea id="vocabulaire" class="court" placeholder="Docteur Bennani, Maarif, détartrage, orthodontie"></textarea>
+      </div>
+      <button onclick="enregistrerScenario()">Enregistrer</button>
+      <div id="msgScenario" class="msg"></div>
+    </div>
+
+    <!-- Contacts -->
+    <div id="ongletContacts" class="cache">
+      <div class="carte campagne">
+        <div>
+          <h2>Appels automatiques <span id="badgeCampagne" class="badge">–</span></h2>
+          <p class="aide" id="infoCampagne"></p>
+        </div>
+        <div class="heures">
+          De <input id="heureDebut" type="number" min="0" max="23"> h à <input id="heureFin" type="number" min="1" max="24"> h
+          <button class="secondaire" onclick="enregistrerHoraires()">OK</button>
+          <button id="boutonCampagne" onclick="basculerCampagne()">Démarrer</button>
+        </div>
+      </div>
+      <div class="carte">
+        <h2>Ajouter des contacts</h2>
+        <p class="aide">Un contact par ligne : <b>Nom ; numéro</b> (tu peux coller une colonne depuis Excel).</p>
+        <textarea id="nouveauxContacts" class="court" placeholder="Karim Alami ; 0612345678&#10;Salma Bennani ; 0698765432"></textarea>
+        <p><button onclick="ajouterContacts()">Ajouter</button></p>
+        <div id="msgContacts" class="msg"></div>
+      </div>
+      <div class="carte">
+        <h2>Liste <span id="compteContacts" class="resume"></span></h2>
+        <table><thead><tr><th>Nom</th><th>Numéro</th><th>Statut</th><th>Essais</th><th></th></tr></thead>
+        <tbody id="listeContacts"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Statistiques -->
+    <div id="ongletStatistiques" class="cache viz">
+      <div class="ligne" style="justify-content:space-between;margin-bottom:14px;align-items:center">
+        <div class="periode ligne" style="flex:0 0 auto;gap:6px">
+          <button data-jours="7">7 jours</button><button data-jours="30" class="actif">30 jours</button><button data-jours="90">90 jours</button>
+        </div>
+        <div class="ligne" style="flex:0 0 auto;gap:6px">
+          <button class="secondaire" onclick="exporter('appels')">⬇ Appels (CSV)</button>
+          <button class="secondaire" onclick="exporter('rendez-vous')">⬇ Rendez-vous (CSV)</button>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="grille-viz">
+        <div class="carte"><h2>Appels par jour</h2>
+          <div class="legende-viz"><span><i style="background:var(--serie-1)"></i>reçus</span><span><i style="background:var(--serie-2)"></i>émis par l'IA</span></div>
+          <div id="grapheJours"></div>
+          <details style="margin-top:8px"><summary class="aide" style="cursor:pointer">Voir les données</summary><div id="tableJours"></div></details>
+        </div>
+        <div class="carte"><h2>Heures de pointe <span class="resume">· appels reçus, heure locale</span></h2><div id="grapheHeures" style="margin-top:22px"></div></div>
+        <div class="carte"><h2>Motifs d'appel</h2><div id="grapheMotifs"></div></div>
+        <div class="carte"><h2>Humeur des interlocuteurs <span class="resume">· en fin d'appel</span></h2>
+          <div id="grapheSentiments"></div>
+          <h2 style="margin-top:22px">Comment les appels se terminent</h2><div id="tableResultats"></div></div>
+      </div>
+    </div>
+
+    <!-- Paramètres -->
+    <div id="ongletParametres" class="cache">
+      <div class="carte">
+        <h2>🔔 Notifications après chaque appel</h2>
+        <p class="aide">Reçois le résumé de chaque appel, les rendez-vous pris et les questions à rappeler.</p>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--texte)">
+          <input type="checkbox" id="notifActif" style="width:auto"> Recevoir une notification après chaque appel</label>
+        <label>E-mail</label>
+        <div class="ligne"><input id="notifEmail" type="email" placeholder="ex. accueil@cabinet-atlas.ma">
+          <button class="secondaire" onclick="enregistrerParametres()">Enregistrer</button></div>
+        <p class="aide cache" id="emailIndispo">⚠️ L'envoi d'e-mails n'est pas encore configuré sur la plateforme (réglage de l'administrateur).</p>
+        <label>Telegram</label>
+        <div id="telegramIndispo" class="aide">Telegram n'est pas encore configuré sur la plateforme (réglage de l'administrateur).</div>
+        <div id="telegramLie" class="cache ligne"><span><span class="badge vert">✅ Telegram relié</span></span>
+          <button class="secondaire" onclick="delierTelegram()">Délier</button></div>
+        <div id="telegramALier" class="cache">
+          <ol class="aide" style="line-height:1.8;padding-left:18px">
+            <li>Ouvre <a id="lienBot" target="_blank" href="#"></a> sur Telegram et appuie sur <b>Démarrer</b>.</li>
+            <li>Envoie-lui ce code : <b id="codeTelegram" style="color:var(--texte)"></b></li>
+            <li>Clique ici : <button class="secondaire petit" onclick="lierTelegram()">J'ai envoyé le code</button></li>
+          </ol>
+        </div>
+        <p><button onclick="testerNotifications()">Envoyer un message de test</button></p>
+        <div id="msgParametres" class="msg"></div>
+      </div>
+
+      <div class="carte">
+        <h2>↪️ Transfert vers un humain</h2>
+        <p class="aide">Si la personne demande à parler à quelqu'un, en cas d'urgence ou de plainte, l'assistante peut transférer
+          l'appel à ce numéro. Laisse vide pour qu'elle prenne un message à la place.</p>
+        <div class="ligne"><input id="numeroTransfert" placeholder="ex. 0661234567">
+          <button class="secondaire" onclick="enregistrerParametres()">Enregistrer</button></div>
+      </div>
+
+      <div class="carte">
+        <h2>🔒 Mot de passe</h2>
+        <div class="ligne">
+          <div><label>Mot de passe actuel</label><input id="mdpActuel" type="password"></div>
+          <div><label>Nouveau (8 caractères min.)</label><input id="mdpNouveau" type="password" minlength="8"></div>
+          <button onclick="changerMotDePasse()">Changer</button>
+        </div>
+        <div id="msgMdp" class="msg"></div>
+      </div>
+    </div>
+
+    <!-- Connaissances -->
+    <div id="ongletConnaissances" class="cache">
+      <div class="carte" id="carteQuestions">
+        <h2>❓ Questions sans réponse</h2>
+        <p class="aide">Pendant les appels, l'IA n'a pas trouvé la réponse à ces questions : elle a promis que l'équipe recontacterait
+          la personne. Écris la réponse une fois, et l'IA saura répondre la prochaine fois.</p>
+        <div id="listeQuestions"></div>
+      </div>
+
+      <div class="carte">
+        <h2>🔎 Tester la recherche</h2>
+        <p class="aide">Pose une question comme le ferait un client : tu vois les informations que l'IA trouvera.</p>
+        <form id="formRecherche" class="ligne">
+          <input id="questionRecherche" placeholder="ex. Où est-ce que je peux me garer ?">
+          <button type="submit">Chercher</button>
+        </form>
+        <div id="resultatsRecherche"></div>
+      </div>
+
+      <div class="carte">
+        <h2 id="titreFormFiche">➕ Ajouter une information</h2>
+        <p class="aide">FAQ, tarifs, accès, procédures… Une fiche par sujet. Tu peux aussi importer un document (.txt, .md, .pdf).</p>
+        <input id="ficheId" type="hidden">
+        <label>Titre</label><input id="ficheTitre" placeholder="ex. Parking et accès" maxlength="300">
+        <label>Contenu</label><textarea id="ficheContenu" class="court" placeholder="ex. Un parking payant se trouve à 50 mètres, rue Ibnou Mounir…"></textarea>
+        <div class="ligne" style="margin-top:12px">
+          <button onclick="enregistrerFiche()" id="boutonFiche">Ajouter</button>
+          <button class="secondaire cache" id="annulerEdition" onclick="viderFiche()">Annuler</button>
+          <label class="secondaire bouton-lien" style="margin:0;cursor:pointer;flex:0 0 auto">📄 Importer un document
+            <input type="file" id="fichierImport" accept=".txt,.md,.csv,.pdf" style="display:none" onchange="importerDocument(this)"></label>
+        </div>
+        <div id="msgFiche" class="msg"></div>
+      </div>
+
+      <div class="carte">
+        <h2>📚 Base de connaissances <span id="compteFiches" class="resume"></span></h2>
+        <table><thead><tr><th>Titre</th><th>Contenu</th><th>Origine</th><th></th></tr></thead>
+        <tbody id="listeFiches"></tbody></table>
+      </div>
+    </div>
+
+    <!-- Rendez-vous -->
+    <div id="ongletRendezvous" class="cache">
+      <div class="carte">
+        <h2>Prise de rendez-vous par l'IA</h2>
+        <p class="aide">Pendant les appels, l'IA propose uniquement des créneaux libres et réserve directement.</p>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--texte)">
+          <input type="checkbox" id="agendaActif" style="width:auto"> L'IA peut prendre des rendez-vous</label>
+        <div class="ligne">
+          <div><label>Jours d'ouverture</label><div id="jours" class="ligne" style="gap:4px"></div></div>
+          <div><label>Horaires (ex. 09:00-13:00, 15:00-19:00)</label><input id="plages"></div>
+          <div style="flex:0 0 140px"><label>Durée d'un RDV (min)</label><input id="duree" type="number" min="5" max="480"></div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--texte);margin-top:12px">
+          <input type="checkbox" id="rappelVeille" style="width:auto"> Rappeler le client la veille de son rendez-vous (appel automatique de l'IA)</label>
+        <p class="aide siPasAppelle" style="margin-top:4px">⚠️ Le rappel de la veille nécessite que l'IA puisse passer des appels (mode « Les deux » ou « Appelle des contacts », réglé par l'administrateur).</p>
+        <p><button onclick="enregistrerAgenda()">Enregistrer</button></p>
+        <div id="msgAgenda" class="msg"></div>
+        <p class="aide" id="prochainsCreneaux"></p>
+      </div>
+
+      <div class="carte">
+        <h2>Google Agenda <span id="badgeGoogle" class="badge">–</span></h2>
+        <div id="googleNonConfigure" class="aide">La plateforme n'est pas encore reliée à Google (réglage de l'administrateur, voir le guide).
+          Les rendez-vous sont quand même enregistrés ici.</div>
+        <div id="googleConfigure" class="cache">
+          <p class="aide">Les rendez-vous pris par l'IA apparaissent dans ton Google Agenda, avec une notification 1 h avant
+            et un e-mail la veille. Les événements déjà présents dans ton agenda sont considérés comme occupés.</p>
+          <ol class="aide" style="line-height:1.7;padding-left:18px">
+            <li>Dans Google Agenda, ouvre <b>Paramètres</b> → ton agenda → <b>Partager avec des personnes</b>.</li>
+            <li>Ajoute <b id="compteService" style="color:var(--texte)"></b> avec le droit <b>« Apporter des modifications aux événements »</b>.</li>
+            <li>Dans <b>Intégrer l'agenda</b>, copie l'<b>ID de l'agenda</b> (souvent ton adresse Gmail) et colle-le ici.</li>
+          </ol>
+          <div class="ligne">
+            <input id="googleId" placeholder="ex. cabinet.atlas@gmail.com">
+            <button class="secondaire" onclick="enregistrerAgenda()">Enregistrer</button>
+            <button class="secondaire" onclick="testerGoogle()">Tester la connexion</button>
+          </div>
+          <div id="msgGoogle" class="msg"></div>
+        </div>
+      </div>
+
+      <div class="carte">
+        <h2>Rendez-vous à venir</h2>
+        <table><thead><tr><th>Rendez-vous</th><th>Client</th><th>Motif</th><th>Réservation</th><th>Rappel de la veille</th><th></th></tr></thead>
+        <tbody id="listeRdv"></tbody></table>
+        <div class="legende">
+          <span class="badge">⏳ rappel prévu</span><span class="badge bleu">📲 rappel en cours</span>
+          <span class="badge vert">✅ confirmé</span><span class="badge sarcelle">📞 joint</span>
+          <span class="badge orange">📵 pas de réponse</span><span class="badge violet">🔁 déplacé</span>
+          <span class="badge rouge">❌ annulé par le client</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tester -->
+    <div id="ongletTester" class="carte cache">
+      <h2>Tester le scénario</h2>
+      <div class="appel-vocal">
+        <span id="etatVocal">🎙️ Parle à ton assistante avec le micro, comme au téléphone.</span>
+        <button type="button" id="boutonVocal" onclick="basculerAppelVocal()">🎙️ Appel vocal</button>
+      </div>
+      <div class="ligne siLesDeux" style="margin-bottom:10px">
+        <select id="typeTest" onchange="reinitTest()">
+          <option value="reception">Quelqu'un vous appelle</option>
+          <option value="sortant">L'IA appelle un contact (nommé Karim pour le test)</option>
+        </select>
+      </div>
+      <div id="chatTest" class="chat"></div>
+      <form id="formTest" class="ligne">
+        <input id="messageTest" placeholder="Écris comme si tu étais la personne au téléphone..." autocomplete="off">
+        <button type="submit">Envoyer</button>
+        <button type="button" class="secondaire" onclick="reinitTest()">Recommencer</button>
+      </form>
+    </div>
+  </section>
+  </main>
+</div>
+
+<script src="/appel.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem("token"), role = localStorage.getItem("role");
+let compte = null, historiqueTest = [], minuteur = null;
+const MODES = { reception:"Répond aux appels", appels:"Appelle des contacts", les_deux:"Les deux" };
+const STATUTS = { annule:["annulé",""], a_appeler:["à appeler",""], en_cours:["en cours","bleu"], termine:["appelé","vert"],
+                  sans_reponse:["pas de réponse (sera rappelé)","orange"], echec:["abandonné","rouge"] };
+
+async function api(chemin, options = {}) {
+  const rep = await fetch(chemin, { ...options,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  if (rep.status === 401) { deconnexion(); throw new Error("Session expirée"); }
+  if (rep.status === 204) return null;
+  const donnees = await rep.json().catch(() => ({}));
+  if (!rep.ok) throw new Error(typeof donnees.detail === "string" ? donnees.detail : "Erreur " + rep.status);
+  return donnees;
+}
+const echapper = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateFr = d => d ? new Date(/Z|[+-]\d\d:\d\d$/.test(d) ? d : d + "Z").toLocaleString("fr-FR", { dateStyle:"short", timeStyle:"short" }) : "";
+const duree = s => `${Math.floor(s/60)} min ${String(s%60).padStart(2,"0")}`;
+function message(el, texte, ok) { el.textContent = texte; el.className = "msg " + (ok ? "ok" : "ko"); }
+
+// ---------- connexion ----------
+$("formConnexion").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await api("/api/auth/connexion", { method:"POST", body: JSON.stringify({ email:$("email").value, mot_de_passe:$("mdp").value }) });
+    token = r.token; role = r.role;
+    localStorage.setItem("token", token); localStorage.setItem("role", role);
+    demarrer();
+  } catch (err) { $("erreurConnexion").textContent = err.message; }
+};
+function deconnexion() { localStorage.clear(); token = role = null; location.reload(); }
+
+function demarrer() {
+  $("connexion").classList.add("cache"); $("appli").classList.remove("cache");
+  if (role === "admin") { $("titre").textContent = "Administration"; $("vueAdmin").classList.remove("cache"); chargerClients(); }
+  else { $("vueClient").classList.remove("cache"); chargerCompte().then(chargerAppels); }
+}
+
+// ---------- admin ----------
+async function chargerClients() {
+  const clients = await api("/api/admin/clients");
+  $("listeClients").innerHTML = clients.map(c => `<tr>
+    <td>${echapper(c.nom)}</td><td>${echapper(c.email)}</td><td>${echapper(c.numero_telephone || "–")}</td>
+    <td><select onchange="modifierClient(${c.id}, {mode:this.value})">${Object.entries(MODES).map(([v, t]) =>
+        `<option value="${v}" ${v === c.mode ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+    <td><input type="checkbox" style="width:auto" ${c.demo_publique ? "checked" : ""}
+          title="Visible sur la page de démo : n'importe qui peut l'appeler depuis son navigateur"
+          onchange="modifierClient(${c.id}, {demo_publique:this.checked})"></td>
+    <td><span class="badge ${c.actif ? "vert" : "rouge"}">${c.actif ? "actif" : "suspendu"}</span></td>
+    <td><button class="secondaire petit" onclick="modifierClient(${c.id}, {actif:${!c.actif}})">${c.actif ? "Suspendre" : "Réactiver"}</button></td>
+  </tr>`).join("") || `<tr><td colspan="7" class="resume">Aucun client pour l'instant.</td></tr>`;
+}
+async function modifierClient(id, champs) {
+  try { await api(`/api/admin/clients/${id}`, { method:"PATCH", body: JSON.stringify(champs) }); }
+  catch (err) { alert(err.message); }
+  chargerClients();
+}
+$("formClient").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api("/api/admin/clients", { method:"POST", body: JSON.stringify({ nom:$("cNom").value, email:$("cEmail").value,
+      mot_de_passe:$("cMdp").value, numero_telephone:$("cNumero").value || null, mode:$("cMode").value }) });
+    e.target.reset(); message($("msgClient"), "Client créé.", true); chargerClients();
+  } catch (err) { message($("msgClient"), err.message, false); }
+};
+
+// ---------- client : navigation ----------
+document.querySelectorAll(".onglets button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".onglets button").forEach(x => x.classList.toggle("actif", x === b));
+  for (const o of ["appels","statistiques","scenario","contacts","rendezvous","connaissances","tester","parametres"])
+    $("onglet" + o[0].toUpperCase() + o.slice(1)).classList.toggle("cache", o !== b.dataset.onglet);
+  clearInterval(minuteur);
+  if (b.dataset.onglet === "appels") chargerAppels();
+  if (b.dataset.onglet === "contacts") { chargerContacts(); minuteur = setInterval(chargerContacts, 5000); }
+  if (b.dataset.onglet === "tester" && !historiqueTest.length) reinitTest();
+  if (b.dataset.onglet === "rendezvous") chargerAgenda();
+  if (b.dataset.onglet === "connaissances") chargerConnaissances();
+  if (b.dataset.onglet === "parametres") chargerParametres();
+  if (b.dataset.onglet === "statistiques") chargerStatistiques();
+});
+
+async function chargerCompte() {
+  compte = await api("/api/moi");
+  rafraichirCompteQuestions();
+  const recoit = compte.mode !== "appels", appelle = compte.mode !== "reception";
+  $("titre").textContent = compte.nom; $("sousTitre").textContent = "· " + MODES[compte.mode];
+  document.querySelectorAll(".siRecoit").forEach(el => el.classList.toggle("cache", !recoit));
+  document.querySelectorAll(".siAppelle").forEach(el => el.classList.toggle("cache", !appelle));
+  document.querySelectorAll(".siLesDeux").forEach(el => el.classList.toggle("cache", compte.mode !== "les_deux"));
+  $("typeTest").value = recoit ? "reception" : "sortant";
+  $("scenario").value = compte.scenario; $("premierePhrase").value = compte.premiere_phrase;
+  $("vocabulaire").value = compte.vocabulaire || "";
+  $("nomAssistante").value = compte.nom_assistante || "Sara";
+  $("scenarioSortant").value = compte.scenario_sortant; $("premierePhraseSortante").value = compte.premiere_phrase_sortante;
+  afficherCampagne();
+  chargerVoix();
+}
+
+// ---------- voix ----------
+async function chargerVoix() {
+  const liste = await api("/api/moi/voix").catch(() => []);
+  $("zoneVoix").classList.toggle("cache", !liste.length);
+  $("voix").innerHTML = `<option value="">Voix par défaut</option>` + liste.map(v =>
+    `<option value="${echapper(v.id)}" ${v.id === compte.voix ? "selected" : ""}>${echapper(v.nom)}</option>`).join("");
+}
+async function ecouterVoix() {
+  const bouton = $("boutonEcouter"); bouton.disabled = true; bouton.textContent = "Chargement…";
+  try {
+    const texte = compte.mode === "appels" ? $("premierePhraseSortante").value.replaceAll("{nom}", "Karim") : $("premierePhrase").value;
+    const rep = await fetch("/api/moi/voix/apercu", { method:"POST",
+      headers: { "Content-Type":"application/json", Authorization:"Bearer " + token },
+      body: JSON.stringify({ voix: $("voix").value || null, texte }) });
+    if (!rep.ok) throw new Error((await rep.json().catch(() => ({}))).detail || "Erreur " + rep.status);
+    await new Audio(URL.createObjectURL(await rep.blob())).play();
+  } catch (err) { alert(err.message); }
+  bouton.disabled = false; bouton.textContent = "▶ Écouter";
+}
+
+// ---------- appels ----------
+async function chargerAppels() {
+  const [stats, appels] = await Promise.all([api("/api/moi/statistiques"), api("/api/moi/appels")]);
+  $("sJour").textContent = stats.appels_aujourdhui; $("sRecus").textContent = stats.appels_recus;
+  $("sEmis").textContent = stats.appels_emis; $("sMinutes").textContent = stats.minutes_totales;
+  $("listeAppels").innerHTML = appels.map(a => `<tr class="cliquable" onclick="voirAppel(${a.id})">
+    <td><span class="badge ${a.direction === "sortant" ? "bleu" : ""}">${a.direction === "sortant" ? "↗ émis" : "↙ reçu"}</span></td>
+    <td>${dateFr(a.debut)}</td><td>${echapper(a.numero_appelant || "Masqué")}</td>
+    <td>${a.statut === "en_cours" ? "en cours…" : a.statut === "sans_reponse" ? "pas de réponse" : duree(a.duree_secondes)}</td>
+    <td class="resume">${a.resultat && RESULTATS[a.resultat] ? `<span class="badge" style="margin-right:6px">${RESULTATS[a.resultat]}</span>` : ""}${echapper(a.resume || "")}</td>
+  </tr>`).join("") || `<tr><td colspan="5" class="resume">Aucun appel pour l'instant.</td></tr>`;
+}
+async function voirAppel(id) {
+  const a = await api(`/api/moi/appels/${id}`);
+  $("detailAppel").classList.remove("cache");
+  $("conversation").innerHTML = a.messages.map(m => `<div class="bulle ${m.role}">${echapper(m.texte)}</div>`).join("")
+    || `<p class="resume">${a.statut === "termine" ? (a.resume ? "Résumé : " + echapper(a.resume) + "<br>" : "") + "Transcription non conservée pour cet appel."
+                                                    : "Aucune conversation (la personne n'a pas décroché)."}</p>`;
+  $("detailAppel").scrollIntoView({ behavior:"smooth" });
+}
+
+// ---------- scénarios ----------
+async function enregistrerScenario() {
+  const corps = { vocabulaire: $("vocabulaire").value, voix: $("voix").value,
+                  nom_assistante: $("nomAssistante").value.trim() || "Sara" };
+  if (compte.mode !== "appels") Object.assign(corps, { scenario:$("scenario").value, premiere_phrase:$("premierePhrase").value });
+  if (compte.mode !== "reception") Object.assign(corps, { scenario_sortant:$("scenarioSortant").value, premiere_phrase_sortante:$("premierePhraseSortante").value });
+  try {
+    compte = await api("/api/moi/scenario", { method:"PUT", body: JSON.stringify(corps) });
+    message($("msgScenario"), "Enregistré. S'applique dès le prochain appel.", true); reinitTest();
+  } catch (err) { message($("msgScenario"), err.message, false); }
+}
+
+// ---------- contacts et campagne ----------
+function afficherCampagne() {
+  const actif = compte.campagne_active;
+  $("badgeCampagne").textContent = actif ? "en cours" : "en pause";
+  $("badgeCampagne").className = "badge " + (actif ? "vert" : "orange");
+  $("boutonCampagne").textContent = actif ? "Mettre en pause" : "Démarrer les appels";
+  $("infoCampagne").textContent = actif
+    ? `L'IA appelle les contacts « à appeler » un par un, entre ${compte.heure_debut} h et ${compte.heure_fin} h.`
+    : "Ajoute des contacts puis démarre : l'IA les appellera un par un.";
+  $("heureDebut").value = compte.heure_debut; $("heureFin").value = compte.heure_fin;
+}
+async function modifierCampagne(champs) {
+  try { compte = await api("/api/moi/campagne", { method:"PUT", body: JSON.stringify(champs) }); afficherCampagne(); }
+  catch (err) { alert(err.message); }
+}
+const basculerCampagne = () => modifierCampagne({ active: !compte.campagne_active });
+const enregistrerHoraires = () => modifierCampagne({ heure_debut: +$("heureDebut").value, heure_fin: +$("heureFin").value });
+
+async function chargerContacts() {
+  const contacts = await api("/api/moi/contacts");
+  const restants = contacts.filter(c => ["a_appeler","sans_reponse","en_cours"].includes(c.statut)).length;
+  $("compteContacts").textContent = `· ${contacts.length} contacts, ${restants} restants`;
+  $("listeContacts").innerHTML = contacts.map(c => {
+    let [texte, couleur] = STATUTS[c.statut] || [c.statut, ""];
+    if (c.planifie_le && c.statut === "a_appeler") { texte = "rappel prévu le " + dateFr(c.planifie_le); couleur = "bleu"; }
+    return `<tr><td>${echapper(c.nom || "–")}</td><td>${echapper(c.numero)}</td>
+      <td><span class="badge ${couleur}">${texte}</span></td><td>${c.tentatives}</td>
+      <td>${c.statut !== "en_cours" ? `<button class="secondaire petit" onclick="actionContact(${c.id}, 'rappeler')">Rappeler</button>
+          <button class="secondaire petit danger" onclick="actionContact(${c.id}, 'supprimer')">Supprimer</button>` : ""}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="resume">Aucun contact.</td></tr>`;
+}
+async function ajouterContacts() {
+  const lignes = $("nouveauxContacts").value.split("\n").map(l => l.trim()).filter(Boolean);
+  const contacts = lignes.map(l => {
+    const parties = l.split(/[;,\t]/).map(p => p.trim());
+    return parties.length > 1 ? { nom: parties[0], numero: parties[1] } : { nom: "", numero: parties[0] };
+  });
+  if (!contacts.length) return;
+  try {
+    const ajoutes = await api("/api/moi/contacts", { method:"POST", body: JSON.stringify(contacts) });
+    $("nouveauxContacts").value = ""; message($("msgContacts"), `${ajoutes.length} contact(s) ajouté(s).`, true); chargerContacts();
+  } catch (err) { message($("msgContacts"), err.message, false); }
+}
+async function actionContact(id, action) {
+  try {
+    if (action === "supprimer") await api(`/api/moi/contacts/${id}`, { method:"DELETE" });
+    else await api(`/api/moi/contacts/${id}/rappeler`, { method:"POST" });
+  } catch (err) { alert(err.message); }
+  chargerContacts();
+}
+
+// ---------- statistiques ----------
+let periode = 30;
+document.querySelectorAll(".periode button").forEach(b => b.onclick = () => {
+  periode = +b.dataset.jours;
+  document.querySelectorAll(".periode button").forEach(x => x.classList.toggle("actif", x === b));
+  chargerStatistiques();
+});
+const RESULTATS = { rdv_pris:"Rendez-vous pris", information:"Information donnée", message_pris:"Message pris",
+                    transfere:"Transféré à l'équipe", annulation:"Annulation", sans_suite:"Sans suite", non_classe:"Non classé" };
+const fmtDuree = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
+const jourCourt = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day:"numeric", month:"short" });
+
+function barres(donnees, { hauteur = 180, series, etiquette, toutesLesN = 1 }) {
+  // donnees : [{ label, valeurs:[...] }] ; barres empilées, une seule échelle
+  const L = 600, H = hauteur, g = 28, b = 22, n = donnees.length;
+  const max = Math.max(1, ...donnees.map(d => d.valeurs.reduce((a, v) => a + v, 0)));
+  const pas = Math.pow(10, Math.floor(Math.log10(max))); const haut = Math.ceil(max / pas) * pas;
+  const largeur = (L - g) / n, bw = Math.max(2, Math.min(28, largeur * 0.7));
+  let svg = `<svg class="graphe" viewBox="0 0 ${L} ${H + b}" role="img">`;
+  for (let i = 0; i <= 2; i++) { const y = H - (H - 8) * i / 2;
+    svg += `<line x1="${g}" x2="${L}" y1="${y}" y2="${y}" stroke="var(--grille)"/><text x="${g - 6}" y="${y + 4}" text-anchor="end">${Math.round(haut * i / 2)}</text>`; }
+  donnees.forEach((d, i) => {
+    const x = g + i * largeur + (largeur - bw) / 2; let y = H;
+    d.valeurs.forEach((v, s) => {
+      if (!v) return;
+      const h = (H - 8) * v / haut; y -= h;
+      const ecart = y + h < H ? 2 : 0;
+      svg += `<rect class="barre" x="${x}" y="${y}" width="${bw}" height="${Math.max(1, h - ecart)}" rx="${Math.min(4, bw / 2)}" fill="${series[s]}"><title>${etiquette(d, s, v)}</title></rect>`;
+    });
+    if (i % toutesLesN === 0) svg += `<text x="${x + bw / 2}" y="${H + 15}" text-anchor="middle">${d.label}</text>`;
+  });
+  return svg + "</svg>";
+}
+
+async function chargerStatistiques() {
+  const s = await api(`/api/moi/statistiques/detail?jours=${periode}`);
+  const k = s.indicateurs;
+  $("kpis").innerHTML = [
+    [k.appels, "appels", `${k.recus} reçus · ${k.emis} émis`],
+    [fmtDuree(k.duree_moyenne), "durée moyenne", ""],
+    [k.taux_rdv + " %", "se terminent par un rendez-vous", `${s.resultats.rdv_pris || 0} rendez-vous pris par l'IA`],
+    [k.taux_autonomie + " %", "réglés sans aide humaine", ""],
+    [k.satisfaction === null ? "–" : k.satisfaction + " %", "interlocuteurs satisfaits", ""],
+    [k.questions_ouvertes, "questions à traiter", k.questions_ouvertes ? "voir l'onglet Connaissances" : ""],
+  ].map(([v, l, p]) => `<div class="kpi"><b>${v}</b><span>${l}</span>${p ? `<small>${p}</small>` : ""}</div>`).join("");
+
+  $("grapheJours").innerHTML = barres(s.par_jour.map(j => ({ label: jourCourt(j.date), valeurs: [j.recus, j.emis] })), {
+    series: ["var(--serie-1)", "var(--serie-2)"], toutesLesN: Math.ceil(s.par_jour.length / 8),
+    etiquette: (d, i, v) => `${d.label} : ${v} appel${v > 1 ? "s" : ""} ${i ? "émis" : "reçus"}` });
+  $("tableJours").innerHTML = `<table><thead><tr><th>Jour</th><th>Reçus</th><th>Émis</th></tr></thead><tbody>${
+    s.par_jour.filter(j => j.recus || j.emis).map(j => `<tr><td>${jourCourt(j.date)}</td><td>${j.recus}</td><td>${j.emis}</td></tr>`).join("")}</tbody></table>`;
+
+  const heures = s.par_heure.map((v, h) => ({ label: h + "h", valeurs: [v] })).slice(7, 22);
+  $("grapheHeures").innerHTML = barres(heures, { series: ["var(--serie-1)"], hauteur: 150, toutesLesN: 2,
+    etiquette: (d, i, v) => `${d.label} : ${v} appel${v > 1 ? "s" : ""}` });
+
+  const maxM = Math.max(1, ...s.motifs.map(m => m.nombre));
+  $("grapheMotifs").innerHTML = s.motifs.length ? s.motifs.map(m => `<div style="display:grid;grid-template-columns:150px 1fr 32px;gap:10px;align-items:center;margin:7px 0;font-size:13px">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${echapper(m.nom)}">${echapper(m.nom)}</span>
+      <span style="height:12px;border-radius:0 4px 4px 0;background:var(--serie-1);width:${100 * m.nombre / maxM}%" title="${echapper(m.nom)} : ${m.nombre}"></span>
+      <b style="text-align:right">${m.nombre}</b></div>`).join("") : `<p class="resume">Pas encore d'appels analysés.</p>`;
+
+  const total = Object.values(s.sentiments).reduce((a, v) => a + v, 0);
+  const SENT = [["negatif", "négatif", "var(--negatif)"], ["neutre", "neutre", "var(--neutre)"], ["positif", "positif", "var(--serie-1)"]];
+  $("grapheSentiments").innerHTML = total ? `<div style="display:flex;gap:2px;height:18px;margin:12px 0 8px">${SENT.map(([c, l, col]) =>
+      s.sentiments[c] ? `<span title="${l} : ${s.sentiments[c]}" style="flex:${s.sentiments[c]};background:${col};border-radius:4px"></span>` : "").join("")}</div>
+    <div class="legende-viz">${SENT.map(([c, l, col]) => `<span><i style="background:${col}"></i>${l} · ${Math.round(100 * s.sentiments[c] / total)} %</span>`).join("")}</div>`
+    : `<p class="resume">Pas encore d'appels analysés.</p>`;
+
+  const res = Object.entries(s.resultats).sort((a, b) => b[1] - a[1]);
+  $("tableResultats").innerHTML = res.length ? `<table><tbody>${res.map(([r, n]) =>
+    `<tr><td>${RESULTATS[r] || r}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join("")}</tbody></table>` : "";
+}
+
+async function exporter(quoi) {
+  const rep = await fetch(`/api/moi/export/${quoi}.csv`, { headers: { Authorization: "Bearer " + token } });
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(await rep.blob()); lien.download = `${quoi}.csv`; lien.click();
+}
+
+// ---------- paramètres ----------
+function afficherParametres(p) {
+  $("notifActif").checked = p.notif_actif; $("notifEmail").value = p.notif_email; $("numeroTransfert").value = p.numero_transfert;
+  $("emailIndispo").classList.toggle("cache", p.email_disponible);
+  $("telegramIndispo").classList.toggle("cache", p.telegram_disponible);
+  $("telegramLie").classList.toggle("cache", !(p.telegram_disponible && p.telegram_lie));
+  $("telegramALier").classList.toggle("cache", !(p.telegram_disponible && !p.telegram_lie));
+  $("codeTelegram").textContent = p.code_telegram;
+  $("lienBot").textContent = "@" + p.bot_telegram; $("lienBot").href = "https://t.me/" + p.bot_telegram;
+}
+async function chargerParametres() { afficherParametres(await api("/api/moi/parametres")); }
+async function enregistrerParametres() {
+  try {
+    afficherParametres(await api("/api/moi/parametres", { method:"PUT", body: JSON.stringify({
+      notif_actif:$("notifActif").checked, notif_email:$("notifEmail").value, numero_transfert:$("numeroTransfert").value }) }));
+    message($("msgParametres"), "Enregistré.", true);
+  } catch (err) { message($("msgParametres"), err.message, false); }
+}
+async function lierTelegram() {
+  try { afficherParametres(await api("/api/moi/parametres/telegram/lier", { method:"POST" })); message($("msgParametres"), "Telegram relié !", true); }
+  catch (err) { message($("msgParametres"), err.message, false); }
+}
+async function delierTelegram() { afficherParametres(await api("/api/moi/parametres/telegram", { method:"DELETE" })); }
+async function testerNotifications() {
+  try { message($("msgParametres"), (await api("/api/moi/parametres/notifications/tester", { method:"POST" })).message, true); }
+  catch (err) { message($("msgParametres"), err.message, false); }
+}
+async function changerMotDePasse() {
+  try {
+    await api("/api/moi/parametres/mot-de-passe", { method:"POST", body: JSON.stringify({ ancien:$("mdpActuel").value, nouveau:$("mdpNouveau").value }) });
+    $("mdpActuel").value = $("mdpNouveau").value = ""; message($("msgMdp"), "Mot de passe changé.", true);
+  } catch (err) { message($("msgMdp"), err.message.includes("Field") || err.message.includes("422") ? "Le nouveau mot de passe doit faire au moins 8 caractères." : err.message, false); }
+}
+
+// ---------- base de connaissances ----------
+const ORIGINES = { manuel:"ajoutée à la main", fichier:"document importé", question:"réponse à une question", demo:"démo" };
+let FICHES = [];
+async function chargerConnaissances() {
+  const [fiches, questions] = await Promise.all([api("/api/moi/connaissances"), api("/api/moi/questions")]);
+  FICHES = fiches;
+  afficherCompteQuestions(questions.length);
+  $("carteQuestions").classList.toggle("cache", !questions.length);
+  $("listeQuestions").innerHTML = questions.map(q => `<div style="border-top:1px solid var(--bord);padding:12px 0">
+      <b>« ${echapper(q.question)} »</b> <span class="resume">— ${dateFr(q.cree_le)}</span>
+      <div class="ligne" style="margin-top:8px">
+        <input id="rep${q.id}" placeholder="Ta réponse (l'IA la dira avec ses mots)">
+        <button onclick="repondreQuestion(${q.id})">Enregistrer</button>
+        <button class="secondaire" onclick="ignorerQuestion(${q.id})">Ignorer</button>
+      </div></div>`).join("");
+  $("compteFiches").textContent = `· ${fiches.length} fiche${fiches.length > 1 ? "s" : ""}`;
+  $("listeFiches").innerHTML = fiches.map(f => `<tr>
+    <td><b>${echapper(f.titre)}</b></td>
+    <td class="resume">${echapper(f.contenu.slice(0, 140))}${f.contenu.length > 140 ? "…" : ""}</td>
+    <td><span class="badge ${f.source === "question" ? "vert" : f.source === "fichier" ? "bleu" : ""}">${ORIGINES[f.source] || f.source}</span></td>
+    <td style="white-space:nowrap"><button class="secondaire petit" onclick="modifierFiche(${f.id})">Modifier</button>
+        <button class="secondaire petit danger" onclick="supprimerFiche(${f.id})">Supprimer</button></td>
+  </tr>`).join("") || `<tr><td colspan="4" class="resume">Aucune fiche pour l'instant.</td></tr>`;
+}
+function afficherCompteQuestions(n) {
+  $("compteQuestions").textContent = n; $("compteQuestions").classList.toggle("cache", !n);
+}
+async function rafraichirCompteQuestions() {
+  try { afficherCompteQuestions((await api("/api/moi/questions")).length); } catch (_) {}
+}
+async function repondreQuestion(id) {
+  const reponse = $("rep" + id).value.trim(); if (!reponse) return;
+  try { await api(`/api/moi/questions/${id}/repondre`, { method:"POST", body: JSON.stringify({ reponse }) }); }
+  catch (err) { alert(err.message); }
+  chargerConnaissances();
+}
+async function ignorerQuestion(id) { await api(`/api/moi/questions/${id}/ignorer`, { method:"POST" }); chargerConnaissances(); }
+function viderFiche() {
+  $("ficheId").value = ""; $("ficheTitre").value = ""; $("ficheContenu").value = "";
+  $("boutonFiche").textContent = "Ajouter"; $("titreFormFiche").textContent = "➕ Ajouter une information";
+  $("annulerEdition").classList.add("cache");
+}
+function modifierFiche(id) {
+  const f = FICHES.find(x => x.id === id); if (!f) return;
+  $("ficheId").value = id; $("ficheTitre").value = f.titre; $("ficheContenu").value = f.contenu;
+  $("boutonFiche").textContent = "Enregistrer les modifications"; $("titreFormFiche").textContent = "✏️ Modifier une information";
+  $("annulerEdition").classList.remove("cache");
+  $("ficheTitre").scrollIntoView({ behavior:"smooth", block:"center" });
+}
+async function enregistrerFiche() {
+  const corps = JSON.stringify({ titre: $("ficheTitre").value.trim(), contenu: $("ficheContenu").value.trim() });
+  const id = $("ficheId").value;
+  try {
+    await api(id ? `/api/moi/connaissances/${id}` : "/api/moi/connaissances", { method: id ? "PUT" : "POST", body: corps });
+    message($("msgFiche"), id ? "Fiche modifiée." : "Fiche ajoutée : l'IA peut l'utiliser dès maintenant.", true);
+    viderFiche(); chargerConnaissances();
+  } catch (err) { message($("msgFiche"), err.message.includes("Field") ? "Remplis le titre et le contenu." : err.message, false); }
+}
+async function supprimerFiche(id) {
+  if (!confirm("Supprimer cette fiche ?")) return;
+  await api(`/api/moi/connaissances/${id}`, { method:"DELETE" }); chargerConnaissances();
+}
+async function importerDocument(champ) {
+  const fichier = champ.files[0]; if (!fichier) return;
+  const donnees = new FormData(); donnees.append("fichier", fichier);
+  message($("msgFiche"), "Import en cours…", true);
+  try {
+    const rep = await fetch("/api/moi/connaissances/importer", { method:"POST", headers:{ Authorization:"Bearer " + token }, body: donnees });
+    const r = await rep.json().catch(() => ({}));
+    if (!rep.ok) throw new Error(r.detail || "Erreur " + rep.status);
+    message($("msgFiche"), `« ${r.titre} » importé : l'IA peut y chercher des réponses.`, true); chargerConnaissances();
+  } catch (err) { message($("msgFiche"), err.message, false); }
+  champ.value = "";
+}
+$("formRecherche").onsubmit = async e => {
+  e.preventDefault();
+  const question = $("questionRecherche").value.trim(); if (!question) return;
+  const res = await api("/api/moi/connaissances/chercher", { method:"POST", body: JSON.stringify({ question }) });
+  $("resultatsRecherche").innerHTML = res.length ? res.map((r, i) => `<div style="border-left:3px solid var(--accent);padding:6px 12px;margin-top:10px">
+      <b>${i + 1}. ${echapper(r.titre)}</b> <span class="resume">pertinence ${r.score}</span>
+      <div class="resume" style="white-space:pre-line;margin-top:4px">${echapper(r.passage.startsWith(r.titre + "\n") ? r.passage.slice(r.titre.length + 1) : r.passage)}</div></div>`).join("")
+    : `<p class="msg ko">Rien trouvé : l'IA dira qu'elle transmet la question à l'équipe. Ajoute une fiche sur ce sujet.</p>`;
+};
+
+// ---------- agenda et rendez-vous ----------
+const NOMS_JOURS = ["L","M","M","J","V","S","D"];
+async function chargerAgenda() {
+  const a = await api("/api/moi/agenda");
+  $("agendaActif").checked = a.agenda_actif; $("rappelVeille").checked = a.rappel_veille;
+  $("plages").value = a.plages_horaires; $("duree").value = a.rdv_duree; $("googleId").value = a.google_agenda_id;
+  const ouverts = a.jours_ouverts.split(",");
+  $("jours").innerHTML = NOMS_JOURS.map((j, i) => `<label title="${["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"][i]}"
+    style="display:flex;flex-direction:column;align-items:center;margin:0;color:var(--texte);font-size:12px">${j}
+    <input type="checkbox" style="width:auto" value="${i + 1}" ${ouverts.includes(String(i + 1)) ? "checked" : ""}></label>`).join("");
+  $("prochainsCreneaux").textContent = a.agenda_actif && a.prochains_creneaux.length
+    ? "Prochains créneaux libres : " + a.prochains_creneaux.join(" · ") : "";
+  document.querySelectorAll(".siPasAppelle").forEach(el => el.classList.toggle("cache", compte.mode !== "reception"));
+  $("googleConfigure").classList.toggle("cache", !a.google_configure);
+  $("googleNonConfigure").classList.toggle("cache", a.google_configure);
+  $("compteService").textContent = a.compte_service;
+  $("badgeGoogle").textContent = !a.google_configure ? "non disponible" : a.google_agenda_id ? "connecté" : "à connecter";
+  $("badgeGoogle").className = "badge " + (a.google_configure && a.google_agenda_id ? "vert" : "orange");
+  chargerRendezVous();
+}
+async function enregistrerAgenda() {
+  const jours = [...document.querySelectorAll("#jours input:checked")].map(x => x.value).join(",");
+  try {
+    await api("/api/moi/agenda", { method:"PUT", body: JSON.stringify({ agenda_actif:$("agendaActif").checked,
+      rappel_veille:$("rappelVeille").checked, plages_horaires:$("plages").value, rdv_duree:+$("duree").value,
+      jours_ouverts:jours, google_agenda_id:$("googleId").value }) });
+    message($("msgAgenda"), "Enregistré. S'applique dès le prochain appel.", true); chargerAgenda();
+  } catch (err) { message($("msgAgenda"), err.message, false); }
+}
+async function testerGoogle() {
+  try { const r = await api("/api/moi/agenda/tester-google", { method:"POST" }); message($("msgGoogle"), r.message, true); }
+  catch (err) { message($("msgGoogle"), err.message, false); }
+}
+const SOURCES = { appel_recu:"le client a appelé", appel_emis:"pendant un appel de l'IA", navigateur:"depuis le site",
+                  rappel:"lors du rappel de la veille", demo:"données de démo" };
+function badgeRappel(r) {
+  if (r.statut === "annule" && r.annule_par !== "client") return `<span class="badge">Annulé par le cabinet</span>`;
+  const b = {
+    aucun: ["", "Pas de rappel"],
+    prevu: ["", "⏳ Rappel prévu", r.rappel_prevu_le ? "le " + dateFr(r.rappel_prevu_le) : ""],
+    en_cours: ["bleu", "📲 Rappel en cours"],
+    confirme: ["vert", "✅ Confirmé au rappel"],
+    joint: ["sarcelle", "📞 Joint au rappel", "voir le résumé dans Appels"],
+    sans_reponse: ["orange", "📵 Pas de réponse au rappel"],
+    annule: ["rouge", "❌ Annulé par le client"],
+    deplace: ["violet", "🔁 Déplacé par le client"],
+  }[r.rappel_statut] || ["", r.rappel_statut];
+  return `<span class="badge ${b[0]}">${b[1]}</span>${b[2] ? `<span class="sous">${b[2]}</span>` : ""}`;
+}
+async function chargerRendezVous() {
+  const liste = await api("/api/moi/rendez-vous");
+  $("listeRdv").innerHTML = liste.map(r => `<tr class="${r.statut === "annule" ? "annule" : ""}">
+    <td><b>${dateFr(r.debut)}</b></td>
+    <td>${echapper(r.nom || "–")}<span class="sous">${echapper(r.telephone || "")}</span></td>
+    <td>${echapper(r.motif || "")}</td>
+    <td><span class="badge bleu">📅 Réservé le ${dateFr(r.cree_le)}</span><span class="sous">${SOURCES[r.source] || r.source}</span>
+        ${r.google_evenement_id ? '<span class="sous" title="Ajouté à Google Agenda">✓ dans Google Agenda</span>' : ""}</td>
+    <td>${badgeRappel(r)}</td>
+    <td>${r.statut === "confirme" ? `<button class="secondaire petit danger" onclick="annulerRdv(${r.id})">Annuler</button>` : ""}</td>
+  </tr>`).join("") || `<tr><td colspan="6" class="resume">Aucun rendez-vous à venir.</td></tr>`;
+}
+async function annulerRdv(id) {
+  if (!confirm("Annuler ce rendez-vous ?")) return;
+  try { await api(`/api/moi/rendez-vous/${id}/annuler`, { method:"POST" }); } catch (err) { alert(err.message); }
+  chargerRendezVous();
+}
+
+// ---------- appel vocal depuis le navigateur ----------
+let appelVocal = null, derniereBulleIA = null;
+const ETATS_VOCAL = { connexion:"Connexion…", parle:"L'assistante parle…", ecoute:"À toi, elle t'écoute",
+                      reflexion:"Réflexion…", analyse:"Analyse de l'appel…" };
+function basculerAppelVocal() {
+  if (appelVocal) { appelVocal.raccrocher(); return; }
+  historiqueTest = []; $("chatTest").innerHTML = ""; derniereBulleIA = null;
+  appelVocal = new AppelIA({
+    onEtat: (e) => { $("etatVocal").textContent = "🎙️ " + (ETATS_VOCAL[e] || e); },
+    onTexte: (role, texte, suite) => {
+      if (role === "ia" && suite && derniereBulleIA) { derniereBulleIA.textContent += " " + texte; return; }
+      bulle(role, texte); derniereBulleIA = role === "ia" ? $("chatTest").lastElementChild : null;
+    },
+    onResume: (texte) => texte && bulle("ia", "📋 Résumé : " + texte),
+    onRdv: (ok, texte) => { bulle("ia", (ok ? "📅 " : "⚠️ ") + texte); derniereBulleIA = null; },
+    onNote: (texte) => { bulle("ia", "📨 " + texte); derniereBulleIA = null; rafraichirCompteQuestions(); },
+    onErreur: (m) => { $("etatVocal").textContent = "⚠️ " + m; },
+    onFin: () => {
+      appelVocal = null; $("boutonVocal").textContent = "🎙️ Appel vocal";
+      if (!$("etatVocal").textContent.startsWith("⚠️")) $("etatVocal").textContent = "📞 Appel terminé — il est enregistré dans l'onglet Appels.";
+    },
+  });
+  $("boutonVocal").textContent = "Raccrocher";
+  appelVocal.demarrer({ clientId: compte.id, type: $("typeTest").value,
+                       nom: $("typeTest").value === "sortant" ? "Karim" : "", token })
+    .catch((err) => {
+      $("etatVocal").textContent = "⚠️ " + (err.name === "NotAllowedError" ? "Autorise le micro pour parler à l'assistante." : err.message);
+      appelVocal && appelVocal._terminer();
+    });
+}
+
+// ---------- testeur ----------
+function bulle(role, texte) {
+  const d = document.createElement("div"); d.className = "bulle " + role; d.textContent = texte;
+  $("chatTest").appendChild(d); $("chatTest").scrollTop = 1e9;
+}
+function reinitTest() {
+  historiqueTest = []; $("chatTest").innerHTML = "";
+  if (!compte) return;
+  bulle("ia", $("typeTest").value === "sortant"
+    ? compte.premiere_phrase_sortante.replaceAll("{nom}", "Karim") : compte.premiere_phrase);
+}
+$("formTest").onsubmit = async e => {
+  e.preventDefault();
+  const texte = $("messageTest").value.trim(); if (!texte) return;
+  $("messageTest").value = ""; bulle("appelant", texte);
+  const bouton = e.target.querySelector("button"); bouton.disabled = true;
+  try {
+    const r = await api("/api/moi/tester", { method:"POST",
+      body: JSON.stringify({ type:$("typeTest").value, historique: historiqueTest, message: texte }) });
+    historiqueTest.push({ role:"appelant", texte }, { role:"ia", texte:r.reponse });
+    bulle("ia", r.reponse + (r.fin ? "  📞 (fin de l'appel)" : ""));
+    if (r.action) bulle("ia", r.action);
+  } catch (err) { bulle("ia", "⚠️ " + err.message); }
+  bouton.disabled = false;
+};
+
+if (token) demarrer();
+</script>
+</body>
+</html>
