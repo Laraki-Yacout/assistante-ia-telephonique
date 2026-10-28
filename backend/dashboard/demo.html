@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appelez nos assistantes — démo en direct</title>
+<style>
+  :root { --encre:#1f2a44; --doux:#5f6677; --fond:#faf7f2; --carte:#fff; --bord:#ece6dc; --accent:#e4572e;
+          --peche:#fdeee6; --vert:#16a34a; --rouge:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--encre); background:var(--fond); }
+  header { max-width:1040px; margin:0 auto; padding:20px; display:flex; justify-content:space-between; align-items:center; }
+  .marque { display:flex; gap:10px; align-items:center; font-weight:650; }
+  .marque .point { width:10px; height:10px; border-radius:50%; background:var(--vert); box-shadow:0 0 0 4px #dcfce7; }
+  header a { font-size:14px; color:var(--doux); text-decoration:none; border:1px solid var(--bord); padding:8px 14px; border-radius:999px; background:#fff; }
+  main { max-width:1040px; margin:0 auto; padding:0 20px 60px; }
+  .hero { padding:36px 0 22px; max-width:720px; }
+  .hero h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 14px; letter-spacing:-0.02em; }
+  .hero h1 em { font-style:normal; color:var(--accent); }
+  .hero p { font-size:18px; color:var(--doux); line-height:1.55; margin:0; }
+  .options { display:flex; flex-wrap:wrap; gap:16px; align-items:center; margin:26px 0 18px; font-size:14px; color:var(--doux); }
+  .options input[type=text] { padding:9px 12px; border:1px solid var(--bord); border-radius:10px; font:inherit; width:170px; background:#fff; }
+  .options label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  .grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:20px; padding:22px; display:flex; flex-direction:column; gap:14px; }
+  .personne { display:flex; gap:14px; align-items:center; }
+  .visage { position:relative; width:58px; height:58px; border-radius:50%; display:grid; place-items:center;
+            font-size:24px; font-weight:700; color:#fff; flex:0 0 auto; }
+  .visage .casque { position:absolute; right:-3px; bottom:-3px; width:24px; height:24px; border-radius:50%; background:#fff;
+                    display:grid; place-items:center; font-size:13px; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+  .visage .enligne { position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
+  .carte h2 { font-size:19px; margin:0; }
+  .role { font-size:13px; color:var(--doux); margin-top:2px; }
+  .carte p { margin:0; color:var(--doux); font-size:14.5px; line-height:1.5; flex:1; }
+  .boutons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-size:14px; border:0; border-radius:12px; padding:11px 16px; cursor:pointer; font-weight:600; }
+  .principal { background:var(--encre); color:#fff; } .principal:hover { background:#2c3a5c; }
+  .secondaire { background:var(--peche); color:var(--accent); }
+  .vide { color:var(--doux); padding:30px; text-align:center; border:1px dashed var(--bord); border-radius:18px; }
+  h3.titre { font-size:22px; margin:52px 0 16px; }
+  .etapes { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+  .etape { font-size:14px; color:var(--doux); line-height:1.5; background:#fff; border:1px solid var(--bord); border-radius:16px; padding:16px; }
+  .etape b { display:block; margin:6px 0 4px; color:var(--encre); font-size:15px; }
+  .etape .icone { font-size:22px; }
+  .pile { margin-top:28px; display:flex; flex-wrap:wrap; gap:8px; }
+  .pile span { font-size:12px; border:1px solid var(--bord); background:#fff; border-radius:999px; padding:6px 12px; color:var(--doux); }
+  .note { font-size:12px; color:var(--doux); margin-top:18px; }
+
+  /* écran d'appel */
+  .voile { position:fixed; inset:0; background:rgba(31,42,68,.55); display:grid; place-items:center; padding:16px; z-index:10; }
+  .appel { width:min(440px,100%); max-height:94vh; background:#fff; border-radius:28px; overflow:hidden; display:flex; flex-direction:column;
+           box-shadow:0 30px 80px rgba(0,0,0,.25); }
+  .appel-haut { background:linear-gradient(160deg,#24314f,#1a2338); color:#fff; padding:30px 22px 22px; text-align:center; }
+  .appel-haut .visage { width:92px; height:92px; font-size:38px; margin:0 auto 14px; }
+  .appel-haut .visage::after { content:""; position:absolute; inset:-9px; border-radius:50%; border:2px solid transparent; }
+  .parle .appel-haut .visage::after { border-color:#fb923c; animation:onde 1.1s ease-out infinite; }
+  .ecoute .appel-haut .visage::after { border-color:#4ade80; animation:onde 1.8s ease-out infinite; }
+  .sonne .appel-haut .visage { animation:vibre .9s ease-in-out infinite; }
+  @keyframes onde { from { transform:scale(.94); opacity:1; } to { transform:scale(1.28); opacity:0; } }
+  @keyframes vibre { 0%,100% { transform:rotate(0); } 20% { transform:rotate(-6deg); } 40% { transform:rotate(6deg); } 60% { transform:rotate(-3deg); } }
+  .appel-haut h4 { margin:0; font-size:21px; }
+  .entreprise { font-size:13px; opacity:.7; margin-top:3px; }
+  .statut { font-size:14.5px; margin-top:12px; min-height:20px; }
+  .chrono { font-variant-numeric:tabular-nums; font-size:13px; opacity:.55; margin-top:3px; }
+  .transcription { flex:1; overflow-y:auto; padding:16px; background:var(--fond); min-height:210px; }
+  .ligne-msg { margin:8px 0; display:flex; flex-direction:column; }
+  .ligne-msg .qui { font-size:11px; color:var(--doux); margin:0 6px 3px; }
+  .ligne-msg.vous { align-items:flex-end; }
+  .msg { max-width:84%; padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.45; }
+  .ia .msg { background:#fff; border:1px solid var(--bord); border-bottom-left-radius:6px; }
+  .vous .msg { background:var(--encre); color:#fff; border-bottom-right-radius:6px; }
+  .points { display:inline-flex; gap:4px; padding:12px 14px; background:#fff; border:1px solid var(--bord); border-radius:18px; border-bottom-left-radius:6px; width:fit-content; }
+  .points span { width:7px; height:7px; border-radius:50%; background:#9aa0ad; animation:point 1.2s infinite; }
+  .points span:nth-child(2) { animation-delay:.15s; } .points span:nth-child(3) { animation-delay:.3s; }
+  @keyframes point { 0%,60%,100% { transform:translateY(0); opacity:.5; } 30% { transform:translateY(-4px); opacity:1; } }
+  .rdv { text-align:center; font-size:13px; font-weight:600; margin:10px auto; padding:8px 14px; border-radius:999px; width:fit-content; }
+  .rdv.ok { background:#dcfce7; color:#166534; } .rdv.ko { background:#fee2e2; color:#991b1b; }
+  .resume { background:#fff; border:1px solid var(--bord); border-left:4px solid var(--vert); border-radius:14px; padding:12px 14px; font-size:14px; margin-top:12px; line-height:1.45; }
+  .resume b { display:block; margin-bottom:4px; color:var(--vert); }
+  .appel-bas { padding:18px; display:flex; justify-content:center; gap:28px; border-top:1px solid var(--bord); }
+  .rond { width:64px; height:64px; border-radius:50%; font-size:24px; padding:0; color:#fff; display:grid; place-items:center; }
+  .rond.rouge { background:var(--rouge); } .rond.vert { background:var(--vert); animation:vibre 1.2s ease-in-out infinite; }
+  .bouton-texte { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--doux); }
+  .fermer { background:var(--encre); color:#fff; padding:13px 28px; border-radius:999px; }
+  .cache { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marque"><span class="point"></span>Assistantes téléphoniques — démo en direct</div>
+  <a href="/">Espace entreprise →</a>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Elles répondent au téléphone.<br><em>Comme une vraie personne.</em></h1>
+    <p id="intro">Ces assistantes décrochent, vous écoutent, comprennent ce que vous voulez et s'en occupent :
+       un rendez-vous, une réservation, une question. Faites le test, appelez-les avec votre micro.</p>
+  </section>
+
+  <div class="options">
+    <label>Votre prénom <input type="text" id="prenom" placeholder="ex. Sara" maxlength="40"></label>
+    <label><input type="checkbox" id="casque"> 🎧 J'ai un casque (vous pourrez lui couper la parole, comme à quelqu'un)</label>
+  </div>
+
+  <div id="grille" class="grille"><div class="vide">Les assistantes arrivent…</div></div>
+
+  <h3 class="titre">Ce qui se passe pendant l'appel</h3>
+  <section class="etapes">
+    <div class="etape"><span class="icone">👂</span><b>Elle vous écoute</b>Parlez naturellement, comme à une secrétaire. Elle comprend même si vous hésitez.</div>
+    <div class="etape"><span class="icone">💭</span><b>Elle réfléchit… vite</b>Elle connaît l'entreprise, ses horaires et ses tarifs, et répond en moins d'une seconde.</div>
+    <div class="etape"><span class="icone">📅</span><b>Elle s'en occupe</b>Elle réserve le créneau dans l'agenda et vous rappelle la veille pour confirmer.</div>
+    <div class="etape"><span class="icone">📝</span><b>Elle transmet</b>À la fin, l'entreprise reçoit le résumé de votre appel. Rien ne se perd.</div>
+  </section>
+
+  <div class="pile">
+    <span>FastAPI</span><span>WebSocket temps réel</span><span>Whisper Large v3 Turbo</span><span>Llama 3.3 70B</span>
+    <span>Voix neuronales</span><span>Google Agenda</span><span>Asterisk (téléphonie)</span><span>PostgreSQL</span><span>Docker</span>
+  </div>
+  <p class="note">Démo : les conversations sont transcrites et visibles dans l'espace de l'entreprise de démonstration. Ne donnez pas d'informations personnelles réelles.</p>
+</main>
+
+<div id="voile" class="voile cache">
+  <div class="appel" id="fenetre">
+    <div class="appel-haut">
+      <div class="visage" id="visageAppel"></div>
+      <h4 id="nomAppel">Sara</h4>
+      <div class="entreprise" id="entrepriseAppel"></div>
+      <div class="statut" id="statut"></div>
+      <div class="chrono" id="chrono"></div>
+    </div>
+    <div class="transcription" id="transcription"></div>
+    <div class="appel-bas" id="boutonsEntrant">
+      <div class="bouton-texte"><button class="rond rouge" onclick="refuser()" title="Refuser">✕</button>Refuser</div>
+      <div class="bouton-texte"><button class="rond vert" onclick="decrocher()" title="Décrocher">✆</button>Décrocher</div>
+    </div>
+    <div class="appel-bas cache" id="boutonsAppel">
+      <div class="bouton-texte"><button class="rond rouge" onclick="raccrocher()" title="Raccrocher">✆</button>Raccrocher</div>
+    </div>
+    <div class="appel-bas cache" id="boutonsFin"><button class="fermer" onclick="fermer()">Fermer</button></div>
+  </div>
+</div>
+
+<script src="/appel.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const echapper = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const COULEURS = ["linear-gradient(135deg,#f97316,#e4572e)", "linear-gradient(135deg,#6366f1,#4338ca)",
+                  "linear-gradient(135deg,#14b8a6,#0f766e)", "linear-gradient(135deg,#ec4899,#be185d)"];
+const CLIENTS = {};
+let appel = null, sons = null, minuteur = null, depart = 0, bulleIA = null, enAttente = null, attenteAppel = null;
+
+function visage(c, el) {
+  el.style.background = COULEURS[c.id % COULEURS.length];
+  el.innerHTML = `${echapper((c.nom_assistante || "A")[0].toUpperCase())}<span class="casque">🎧</span>`;
+}
+
+async function charger() {
+  const clients = await fetch("/api/demo/clients").then((r) => r.json()).catch(() => []);
+  clients.forEach((c) => { CLIENTS[c.id] = c; });
+  if (clients.length) {
+    const prenoms = clients.map((c) => c.nom_assistante);
+    $("intro").textContent = `${prenoms.length > 1 ? prenoms.slice(0, -1).join(", ") + " et " + prenoms.at(-1) + " sont des assistantes"
+      : prenoms[0] + " est une assistante"} IA. Elles décrochent, vous écoutent, comprennent ce que vous voulez et s'en occupent : `
+      + "un rendez-vous, une réservation, une question. Faites le test, appelez-les avec votre micro.";
+  }
+  $("grille").innerHTML = clients.length ? clients.map((c) => {
+    const p = echapper(c.nom_assistante);
+    const recoit = c.mode !== "appels", appelle = c.mode !== "reception";
+    const texte = recoit && appelle
+      ? `Appelez ${p} comme si vous appeliez l'entreprise, ou laissez-la vous rappeler pour un rendez-vous.`
+      : recoit ? `Appelez ${p} comme si vous appeliez l'entreprise : elle vous répond et s'occupe de tout.`
+      : `${p} appelle elle-même les clients de l'entreprise. Laissez-la vous appeler, comme si vous étiez l'un d'eux.`;
+    return `<div class="carte">
+      <div class="personne"><div class="visage" id="v${c.id}"></div>
+        <div><h2>${p}</h2><div class="role">Assistante · ${echapper(c.nom)}</div></div></div>
+      <p>${texte}</p>
+      <div class="boutons">
+        ${recoit ? `<button class="principal" onclick="appeler(${c.id})">📞 Appeler ${p}</button>` : ""}
+        ${appelle ? `<button class="${recoit ? "secondaire" : "principal"}" onclick="etreAppele(${c.id})">📲 Recevoir un appel</button>` : ""}
+      </div></div>`;
+  }).join("") : `<div class="vide">Aucune assistante n'est disponible pour le moment.</div>`;
+  clients.forEach((c) => { const el = $("v" + c.id); visage(c, el); el.insertAdjacentHTML("beforeend", '<span class="enligne"></span>'); });
+}
+
+// ---------- sons de téléphone ----------
+function creerSons() {
+  const ctx = new AudioContext();
+  let actif = null;
+  const bip = (freqs, debut, duree, volume = 0.08) => freqs.forEach((f) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f; g.gain.value = 0;
+    g.gain.setValueAtTime(0, debut); g.gain.linearRampToValueAtTime(volume, debut + 0.02);
+    g.gain.setValueAtTime(volume, debut + duree - 0.03); g.gain.linearRampToValueAtTime(0, debut + duree);
+    o.connect(g).connect(ctx.destination); o.start(debut); o.stop(debut + duree + 0.05);
+  });
+  return {
+    tonalite(nb) {                       // « ça sonne » quand vous appelez
+      const t = ctx.currentTime + 0.1;
+      for (let i = 0; i < nb; i++) bip([440], t + i * 2.2, 1.4);
+      return (nb * 2.2 - 0.6) * 1000;
+    },
+    sonnerie() {                         // sonnerie de votre téléphone quand elle vous appelle
+      const jouer = () => { const t = ctx.currentTime + 0.05;
+        [0, 0.18, 0.36, 0.54].forEach((d, i) => bip([i % 2 ? 880 : 660], t + d, 0.15, 0.06)); };
+      jouer(); actif = setInterval(jouer, 2000);
+    },
+    stop() { clearInterval(actif); },
+    fermer() { clearInterval(actif); ctx.close(); },
+  };
+}
+
+// ---------- écran d'appel ----------
+function ouvrir(c, statut, classe) {
+  $("transcription").innerHTML = ""; bulleIA = null;
+  visage(c, $("visageAppel"));
+  $("nomAppel").textContent = c.nom_assistante; $("entrepriseAppel").textContent = c.nom;
+  $("chrono").textContent = ""; clearInterval(minuteur);
+  etat(classe, statut);
+  ["boutonsEntrant", "boutonsAppel", "boutonsFin"].forEach((id) => $(id).classList.add("cache"));
+  $("voile").classList.remove("cache");
+}
+function etat(classe, texte) { $("fenetre").className = "appel " + (classe || ""); if (texte !== undefined) $("statut").textContent = texte; }
+
+function retirerPoints() { const p = $("transcription").querySelector(".attente"); if (p) p.remove(); }
+function ajouter(html) { retirerPoints(); $("transcription").insertAdjacentHTML("beforeend", html); $("transcription").scrollTop = 1e9; }
+
+function message(c, role, texte, suite) {
+  if (role === "ia" && suite && bulleIA) { bulleIA.textContent += " " + texte; $("transcription").scrollTop = 1e9; return; }
+  const qui = role === "ia" ? echapper(c.nom_assistante) : "Vous";
+  ajouter(`<div class="ligne-msg ${role === "ia" ? "ia" : "vous"}"><span class="qui">${qui}</span><div class="msg">${echapper(texte)}</div></div>`);
+  bulleIA = role === "ia" ? $("transcription").lastElementChild.querySelector(".msg") : null;
+}
+
+function demarrerChrono() {
+  depart = Date.now(); clearInterval(minuteur);
+  minuteur = setInterval(() => { const s = Math.floor((Date.now() - depart) / 1000);
+    $("chrono").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }, 500);
+}
+
+async function connecter(c, type) {
+  const p = c.nom_assistante;
+  $("boutonsEntrant").classList.add("cache"); $("boutonsAppel").classList.remove("cache");
+  appel = new AppelIA({
+    onEtat: (e) => {
+      if (e === "parle") { if (!depart) demarrerChrono(); etat("parle", `${p} vous parle…`); }
+      else if (e === "ecoute") { retirerPoints(); etat("ecoute", `${p} vous écoute`); }
+      else if (e === "reflexion") {
+        etat("", `${p} réfléchit…`);
+        ajouter(`<div class="ligne-msg ia attente"><span class="qui">${echapper(p)}</span><div class="points"><span></span><span></span><span></span></div></div>`);
+      }
+      else if (e === "analyse") etat("", `${p} prend note pour ${c.nom}…`);
+    },
+    onTexte: (role, texte, suite) => message(c, role, texte, suite),
+    onNote: (texte) => { ajouter(`<div class="rdv" style="background:#eef2ff;color:#3730a3">📨 ${echapper(texte)}</div>`); bulleIA = null; },
+    onRdv: (ok, texte) => { ajouter(`<div class="rdv ${ok ? "ok" : "ko"}">${ok ? "📅 " : "⚠️ "}${echapper(texte)}</div>`); bulleIA = null; },
+    onResume: (texte) => texte && ajouter(`<div class="resume"><b>📝 Ce que ${echapper(p)} a transmis à ${echapper(c.nom)}</b>${echapper(texte)}</div>`),
+    onErreur: (m) => { etat("", "⚠️ " + m); },
+    onFin: () => {
+      clearInterval(minuteur); retirerPoints();
+      if (!$("statut").textContent.startsWith("⚠️")) etat("", `${p} a raccroché · merci pour votre appel`);
+      $("boutonsAppel").classList.add("cache"); $("boutonsFin").classList.remove("cache");
+      if (sons) { sons.fermer(); sons = null; }
+    },
+  });
+  depart = 0;
+  try {
+    await appel.demarrer({ clientId: c.id, type, nom: $("prenom").value.trim(), casque: $("casque").checked });
+  } catch (err) {
+    etat("", "⚠️ " + (err.name === "NotAllowedError" ? `Autorisez le micro pour parler à ${p}.` : err.message));
+    appel._terminer();
+  }
+}
+
+async function appeler(id) {                // vous appelez l'assistante : ça sonne, elle décroche
+  const c = CLIENTS[id];
+  sons = creerSons();
+  ouvrir(c, "Ça sonne…", "sonne");
+  $("boutonsAppel").classList.remove("cache");
+  const duree = sons.tonalite(2);
+  attenteAppel = setTimeout(() => { if (!$("voile").classList.contains("cache")) { etat("", `${c.nom_assistante} décroche…`); connecter(c, "reception"); } }, duree);
+}
+
+function etreAppele(id) {                    // l'assistante vous appelle : votre téléphone sonne
+  const c = CLIENTS[id];
+  sons = creerSons();
+  ouvrir(c, `${c.nom_assistante} vous appelle…`, "sonne");
+  $("boutonsEntrant").classList.remove("cache");
+  sons.sonnerie();
+  enAttente = { c, minuterie: setTimeout(refuser, 25000) };
+}
+
+function decrocher() {
+  if (!enAttente) return;
+  clearTimeout(enAttente.minuterie); sons.stop();
+  const { c } = enAttente; enAttente = null;
+  etat("", "Connexion…");
+  connecter(c, "sortant");
+}
+
+function refuser() {
+  if (enAttente) { clearTimeout(enAttente.minuterie); enAttente = null; }
+  if (sons) { sons.fermer(); sons = null; }
+  $("voile").classList.add("cache");
+}
+
+function raccrocher() {
+  clearTimeout(attenteAppel);
+  if (appel && !appel.termine) appel.raccrocher();
+  else { if (sons) { sons.fermer(); sons = null; } $("voile").classList.add("cache"); }
+}
+
+function fermer() { $("voile").classList.add("cache"); appel = null; }
+
+charger();
+</script>
+</body>
+</html>
