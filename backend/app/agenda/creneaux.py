@@ -42,7 +42,7 @@ def lire_jours(texte: str) -> set[int]:
 
 def creneaux_libres(jours_ouverts: str, plages: str, duree_min: int, occupes: list[tuple[datetime, datetime]],
                     depuis: datetime | None = None, nb_jours: int | None = None) -> list[datetime]:
-    """Tous les debuts de creneaux libres (heure locale), en évitant les périodes occupées."""
+    """Tous les débuts de créneaux libres (heure locale), en évitant les périodes occupées."""
     tz = fuseau()
     depuis = (depuis or datetime.now(tz)).astimezone(tz)
     limite = depuis + timedelta(hours=1)                       # pas de rendez-vous dans l'heure
