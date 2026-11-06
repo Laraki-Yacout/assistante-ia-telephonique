@@ -14,5 +14,6 @@ edge-tts>=7.0
 miniaudio>=1.59
 google-api-python-client>=2.100
 google-auth>=2.20
+pypdf>=4.0
 python-multipart>=0.0.9
 
