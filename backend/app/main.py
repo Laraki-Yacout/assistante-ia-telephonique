@@ -1,0 +1,62 @@
+"""Point d'entrée de la plateforme.
+
+Lance en même temps :
+- l'API web + le tableau de bord (port 8000)
+- le serveur d'appels AudioSocket pour Asterisk (port 9092)
+- le planificateur d'appels sortants
+"""
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from .config import reglages
+from .database import mettre_a_jour_tables
+from .routes import admin, auth, client, interne, parametres, statistiques, web
+from .telephonie import sortants
+from .telephonie.session_appel import gerer_connexion
+from .voix import fabrique
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("plateforme")
+
+
+@asynccontextmanager
+async def cycle_de_vie(app: FastAPI):
+    mettre_a_jour_tables()
+    serveur = await asyncio.start_server(gerer_connexion, reglages.audiosocket_hote, reglages.audiosocket_port)
+    log.info("Serveur d'appels prêt sur le port %s", reglages.audiosocket_port)
+    if reglages.precharger_modeles:
+        asyncio.create_task(asyncio.to_thread(fabrique.precharger))
+    planificateur = asyncio.create_task(sortants.boucle_planificateur()) if reglages.planificateur_actif else None
+    yield
+    if planificateur:
+        planificateur.cancel()
+    serveur.close()
+    try:  # ne pas bloquer l'arrêt si des appels sont encore en cours
+        await asyncio.wait_for(serveur.wait_closed(), timeout=3)
+    except asyncio.TimeoutError:
+        pass
+
+
+app = FastAPI(title="Plateforme IA téléphonique", lifespan=cycle_de_vie)
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(client.router)
+app.include_router(interne.router)
+app.include_router(web.router)
+app.include_router(parametres.router)
+app.include_router(statistiques.router)
+
+
+@app.get("/api/sante")
+def sante():
+    return {"statut": "ok"}
+
+
+# Tableau de bord (fichiers statiques), à monter en dernier
+app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "dashboard", html=True), name="dashboard")
