@@ -489,3 +489,237 @@ def _appel_web(api, client_id):
         while suivant()["type"] != "fin":
             pass
     return evenements
+
+
+def test_prise_de_rendez_vous(api):
+    from app.models import Contact, RendezVous
+    from app.telephonie import sortants
+
+    admin = connecter(api, "admin@test.ma", "admin-test")
+    r = api.post("/api/admin/clients", headers=entete(admin), json={
+        "nom": "Cabinet Agenda", "email": "agenda@test.ma", "mot_de_passe": "secret6", "mode": "les_deux"})
+    client_id = r.json()["id"]
+    api.patch(f"/api/admin/clients/{client_id}", headers=entete(admin), json={"demo_publique": True})
+    token = connecter(api, "agenda@test.ma", "secret6")
+
+    assert api.put("/api/moi/agenda", headers=entete(token), json={"plages_horaires": "n'importe quoi"}).status_code == 400
+    a = api.put("/api/moi/agenda", headers=entete(token), json={
+        "agenda_actif": True, "jours_ouverts": "1,2,3,4,5", "plages_horaires": "09:00-12:00", "rdv_duree": 30}).json()
+    assert a["agenda_actif"] and len(a["prochains_creneaux"]) == 5 and a["google_configure"] is False
+
+    jour = _prochain_jour_ouvre()
+    ancien = fabrique._cache["llm"]
+    fabrique.definir(llm_=LLMAgenda(jour))
+    try:
+        # le testeur au clavier montre le rendez-vous sans le réserver
+        t = api.post("/api/moi/tester", headers=entete(token), json={"message": "Je voudrais un rendez-vous"}).json()
+        assert t["reponse"] == "Parfait Sara, c'est réservé à dix heures. Au revoir !" and t["fin"]
+        assert t["action"].startswith("📅 En vrai appel")
+        assert api.get("/api/moi/rendez-vous", headers=entete(token)).json() == []
+
+        # 1er appel : réservation réussie
+        ev = _appel_web(api, client_id)
+        assert "Créneaux LIBRES" in LLMAgenda.scenarios[-1][0]["content"]
+        assert any("[RDV" in t.get("texte", "") for t in ev) is False          # le code n'est jamais montré/lu
+        rdv_ev = [e for e in ev if e["type"] == "rdv"]
+        assert rdv_ev[0]["ok"] and "10h" in rdv_ev[0]["message"]
+
+        # 2e appel : même créneau -> refusé, l'IA est prévenue et rebondit
+        ev2 = _appel_web(api, client_id)
+        assert [e["ok"] for e in ev2 if e["type"] == "rdv"] == [False, False]
+        assert "La réservation a échoué" in str(LLMAgenda.scenarios[-1])
+    finally:
+        fabrique.definir(llm_=ancien)
+
+    liste = api.get("/api/moi/rendez-vous", headers=entete(token)).json()
+    assert [(x["nom"], x["telephone"], x["motif"], x["statut"], x["source"], x["rappel_statut"]) for x in liste] == \
+        [("Sara Test", "0612345678", "contrôle", "confirme", "navigateur", "prevu")]
+    assert liste[0]["rappel_prevu_le"] is not None
+
+    # rappel la veille programmé, lancé même si les appels automatiques sont en pause
+    with SessionLocale() as db:
+        rappel = db.query(Contact).filter_by(client_id=client_id).one()
+        assert rappel.planifie_le is not None and "dix" not in rappel.details and "10h" in rappel.details
+        from datetime import datetime, timedelta, timezone
+        rappel.planifie_le = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+        rappel_id = rappel.id
+    ancien_debut, ancienne_fin = None, None
+    with SessionLocale() as db:
+        c = db.get(Client, client_id)
+        ancien_debut, ancienne_fin = c.heure_debut, c.heure_fin
+        c.heure_debut, c.heure_fin = 0, 24
+        db.commit()
+    assert asyncio.run(sortants.tour()) == 1
+    suivant = api.get("/interne/appels-sortants", params={"cle": "cle-test"}).json()
+    assert suivant["numero"] == "0612345678"
+    with SessionLocale() as db:
+        assert db.get(Contact, rappel_id).statut == "en_cours"
+        assert db.get(RendezVous, liste[0]["id"]).rappel_statut == "en_cours"
+
+    # le client décroche le rappel et confirme
+    class LLMConfirme(FauxLLM):
+        reponse = "Parfait, je note que vous confirmez. À demain ! [CONFIRME_RDV] [FIN]"
+    fabrique.definir(llm_=LLMConfirme())
+    try:
+        trames, raccroche = asyncio.run(faux_asterisk(suivant["uuid"]))
+    finally:
+        fabrique.definir(llm_=ancien)
+    assert raccroche
+    import time
+    for _ in range(50):
+        with SessionLocale() as db:
+            if db.get(RendezVous, liste[0]["id"]).rappel_statut == "confirme":
+                break
+        time.sleep(0.05)
+    r = api.get("/api/moi/rendez-vous", headers=entete(token)).json()[0]
+    assert r["rappel_statut"] == "confirme"
+
+    # annulation depuis le tableau de bord : annulé par le cabinet
+    r = api.post(f"/api/moi/rendez-vous/{liste[0]['id']}/annuler", headers=entete(token))
+    assert (r.json()["statut"], r.json()["annule_par"]) == ("annule", "cabinet")
+    with SessionLocale() as db:
+        assert db.query(RendezVous).filter_by(client_id=client_id, statut="confirme").count() == 0
+
+
+def test_google_agenda(tmp_path, monkeypatch):
+    """Google Agenda simulé : les événements existants bloquent des créneaux, et le RDV y est ajouté."""
+    import json
+    from datetime import datetime
+    from app.agenda import google, service
+    from app.agenda.creneaux import fuseau
+    from app.config import reglages
+    from app.models import Client as C
+
+    cle = tmp_path / "google.json"
+    cle.write_text(json.dumps({"client_email": "ia@projet.iam.gserviceaccount.com"}))
+    monkeypatch.setattr(reglages, "google_compte_service", str(cle))
+    jour = _prochain_jour_ouvre(3)
+    occupe_debut = datetime.fromisoformat(f"{jour}T09:00").replace(tzinfo=fuseau())
+    cree = {}
+
+    class FauxGoogle:
+        def freebusy(self):
+            return self
+        def query(self, body):
+            self.q = body
+            return self
+        def events(self):
+            return self
+        def insert(self, calendarId, body):
+            cree.update(body, agenda=calendarId)
+            return self
+        def execute(self):
+            if cree and "id" not in cree:
+                cree["id"] = "evt123"
+                return {"id": "evt123"}
+            return {"calendars": {"cabinet@gmail.com": {"busy": [
+                {"start": occupe_debut.isoformat(), "end": occupe_debut.replace(hour=10).isoformat()}]}}}
+
+    monkeypatch.setattr(google, "_service", lambda: FauxGoogle())
+    assert google.configure() and google.email_compte_service() == "ia@projet.iam.gserviceaccount.com"
+
+    with SessionLocale() as db:
+        c = C(nom="G", email="g@test.ma", mot_de_passe_hash="x", mode="reception", agenda_actif=True,
+              jours_ouverts="1,2,3,4,5", plages_horaires="09:00-12:00", rdv_duree=30,
+              google_agenda_id="cabinet@gmail.com")
+        db.add(c)
+        db.commit()
+        cid = c.id
+    libres = [d for d in service.creneaux(cid) if d.date().isoformat() == jour]
+    assert [d.strftime("%H:%M") for d in libres] == ["10:00", "10:30", "11:00", "11:30"]   # 9h-10h occupé
+    res = service.reserver(cid, libres[0], "Karim", "0661234567", "contrôle")
+    assert res.ok and cree["agenda"] == "cabinet@gmail.com" and cree["summary"] == "RDV Karim — contrôle"
+    assert {"method": "popup", "minutes": 60} in cree["reminders"]["overrides"]
+
+
+def test_rappel_pas_de_reponse_et_deplacement():
+    """Le client ne répond pas au rappel ; puis, rappelé, il déplace son rendez-vous."""
+    from datetime import datetime, timedelta, timezone
+    from app.agenda import service
+    from app.agenda.creneaux import fuseau
+    from app.config import reglages
+    from app.models import Contact, RendezVous
+    from app.telephonie import sortants
+    from app.telephonie.session_appel import SessionAppel
+
+    with SessionLocale() as db:
+        c = Client(nom="Rappels", email="rappels@test.ma", mot_de_passe_hash="x", mode="les_deux", agenda_actif=True,
+                   jours_ouverts="1,2,3,4,5", plages_horaires="09:00-12:00", rdv_duree=30, heure_debut=0, heure_fin=24)
+        db.add(c)
+        db.commit()
+        cid = c.id
+    jour = _prochain_jour_ouvre(3)
+    debut = datetime.fromisoformat(f"{jour}T09:00").replace(tzinfo=fuseau())
+    res = service.reserver(cid, debut, "Omar", "0667778899", "contrôle", source="appel_recu")
+    assert res.ok
+    with SessionLocale() as db:
+        rappel = db.query(Contact).filter_by(client_id=cid).one()
+        rappel.planifie_le = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    # pas de réponse
+    assert asyncio.run(sortants.tour()) == 1
+    ancien = reglages.delai_sonnerie
+    reglages.delai_sonnerie = -10
+    try:
+        asyncio.run(sortants.tour())
+    finally:
+        reglages.delai_sonnerie = ancien
+    with SessionLocale() as db:
+        assert db.get(RendezVous, res.rdv_id).rappel_statut == "sans_reponse"
+        rappel_id = db.query(Contact).filter_by(client_id=cid).one().id
+
+    # rappelé plus tard : il déplace son rendez-vous (nouveau RDV + annulation de l'ancien)
+    class ConnMuette:
+        taux = 8000
+    session = SessionAppel(ConnMuette(), 0, "scénario", "Bonjour", contact_id=rappel_id, agenda_client_id=cid,
+                           rdv_lie_id=res.rdv_id, source="rappel")
+    nouveau = f"RDV: {jour} 10:30 | Omar | 0667778899 | contrôle"
+
+    async def actions():
+        session.preparer_agenda = lambda: asyncio.sleep(0)
+        return await session._executer_actions(["ANNULER_RDV", nouveau])
+    assert asyncio.run(actions()) is False
+    with SessionLocale() as db:
+        ancien_rdv = db.get(RendezVous, res.rdv_id)
+        assert (ancien_rdv.statut, ancien_rdv.annule_par, ancien_rdv.rappel_statut) == ("annule", "client", "deplace")
+        nouveau_rdv = db.query(RendezVous).filter_by(client_id=cid, statut="confirme").one()
+        assert nouveau_rdv.source == "rappel" and nouveau_rdv.debut.hour in (10, 9)   # 10h30 locale
+
+
+# ------------------------------------------------------------ base de connaissances
+def _pdf_minimal(texte: str) -> bytes:
+    """Petit PDF valide contenant une ligne de texte (pour tester l'import)."""
+    contenu = f"BT /F1 12 Tf 72 720 Td ({texte}) Tj ET".encode("latin-1")
+    objets = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+              b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+              b"/Resources << /Font << /F1 5 0 R >> >> >>",
+              b"<< /Length " + str(len(contenu)).encode() + b" >>\nstream\n" + contenu + b"\nendstream",
+              b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    sortie, positions = b"%PDF-1.4\n", []
+    for i, o in enumerate(objets, 1):
+        positions.append(len(sortie))
+        sortie += f"{i} 0 obj\n".encode() + o + b"\nendobj\n"
+    xref = len(sortie)
+    sortie += f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n".encode()
+    sortie += b"".join(f"{p:010d} 00000 n \n".encode() for p in positions)
+    sortie += f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return sortie
+
+
+class LLMQuiNeSaitPas(FauxLLM):
+    recus = []
+    reponse = ("Je ne sais pas, je transmets votre question à l'équipe. [QUESTION: Faites-vous des facettes dentaires ?] "
+               "Au revoir ! [FIN]")
+
+    async def flux(self, messages):
+        self.recus.append(messages)
+        async for m in super().flux(messages):
+            yield m
+
+    async def completer(self, messages):
+        if "Résume" in messages[0]["content"]:
+            return "Question sur les facettes transmise."
+        self.recus.append(messages)
+        return self.reponse
