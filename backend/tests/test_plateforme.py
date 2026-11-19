@@ -723,3 +723,247 @@ class LLMQuiNeSaitPas(FauxLLM):
             return "Question sur les facettes transmise."
         self.recus.append(messages)
         return self.reponse
+
+
+def test_base_de_connaissances(api):
+    admin = connecter(api, "admin@test.ma", "admin-test")
+    r = api.post("/api/admin/clients", headers=entete(admin), json={
+        "nom": "Cabinet Savoir", "email": "savoir@test.ma", "mot_de_passe": "secret7"})
+    client_id = r.json()["id"]
+    api.patch(f"/api/admin/clients/{client_id}", headers=entete(admin), json={"demo_publique": True})
+    token = connecter(api, "savoir@test.ma", "secret7")
+
+    f = api.post("/api/moi/connaissances", headers=entete(token), json={
+        "titre": "Parking", "contenu": "Un parking payant se trouve à 50 mètres, rue Ibnou Mounir."}).json()
+    trouve = api.post("/api/moi/connaissances/chercher", headers=entete(token),
+                      json={"question": "Où est-ce que je peux me garer ?"}).json()
+    assert trouve and trouve[0]["titre"] == "Parking"
+    assert api.post("/api/moi/connaissances/chercher", headers=entete(token),
+                    json={"question": "Vous vendez des ordinateurs ?"}).json() == []
+    api.put(f"/api/moi/connaissances/{f['id']}", headers=entete(token),
+            json={"titre": "Parking", "contenu": "Parking gratuit pour les patients, au sous-sol."})
+    trouve = api.post("/api/moi/connaissances/chercher", headers=entete(token), json={"question": "stationnement"}).json()
+    assert "sous-sol" in trouve[0]["passage"]
+
+    # import de documents
+    r = api.post("/api/moi/connaissances/importer", headers=entete(token),
+                 files={"fichier": ("tarifs.txt", "Detartrage : 400 dirhams.\n\nBlanchiment : 2500 dirhams.".encode(), "text/plain")})
+    assert r.status_code == 201 and r.json()["titre"] == "tarifs"
+    r = api.post("/api/moi/connaissances/importer", headers=entete(token),
+                 files={"fichier": ("horaires.pdf", _pdf_minimal("Ouvert le samedi de 9h a 13h"), "application/pdf")})
+    assert r.status_code == 201 and "samedi" in r.json()["contenu"]
+    assert api.post("/api/moi/connaissances/importer", headers=entete(token),
+                    files={"fichier": ("photo.jpg", b"xx", "image/jpeg")}).status_code == 400
+    trouve = api.post("/api/moi/connaissances/chercher", headers=entete(token),
+                      json={"question": "c'est combien le détartrage ?"}).json()
+    assert trouve[0]["titre"] == "tarifs"
+
+    ancien = fabrique._cache["llm"]
+    fabrique.definir(llm_=LLMQuiNeSaitPas())
+    try:
+        # le testeur au clavier : l'IA reçoit les extraits utiles, et signale ce qu'elle ne sait pas
+        t = api.post("/api/moi/tester", headers=entete(token), json={"message": "Je peux me garer chez vous ?"}).json()
+        assert "BASE DE CONNAISSANCES" in LLMQuiNeSaitPas.recus[-1][0]["content"]
+        assert "sous-sol" in LLMQuiNeSaitPas.recus[-1][0]["content"]
+        assert t["action"].startswith("❓") and api.get("/api/moi/questions", headers=entete(token)).json() == []
+
+        # un vrai appel : la question est enregistrée pour l'équipe
+        ev = _appel_web(api, client_id)
+        assert any(e["type"] == "note" for e in ev)
+    finally:
+        fabrique.definir(llm_=ancien)
+
+    questions = api.get("/api/moi/questions", headers=entete(token)).json()
+    assert [q["question"] for q in questions] == ["Faites-vous des facettes dentaires ?"]
+
+    # l'entreprise répond : la réponse devient une fiche, l'IA la trouvera la prochaine fois
+    r = api.post(f"/api/moi/questions/{questions[0]['id']}/repondre", headers=entete(token),
+                 json={"reponse": "Oui, les facettes en céramique coûtent 3000 dirhams par dent."})
+    assert r.status_code == 201 and r.json()["source"] == "question"
+    assert api.get("/api/moi/questions", headers=entete(token)).json() == []
+    trouve = api.post("/api/moi/connaissances/chercher", headers=entete(token),
+                      json={"question": "quel est le prix des facettes ?"}).json()
+    assert "3000" in trouve[0]["passage"]
+
+    # isolation : un autre client ne voit pas ces fiches
+    autre = connecter(api, "atlas@test.ma", "secret1")
+    assert api.get("/api/moi/connaissances", headers=entete(autre)).json() == []
+
+
+# ------------------------------------------------------------ silence, incompréhension, transfert
+def _client_web(api, email, **champs):
+    admin = connecter(api, "admin@test.ma", "admin-test")
+    r = api.post("/api/admin/clients", headers=entete(admin), json={
+        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9"})
+    cid = r.json()["id"]
+    api.patch(f"/api/admin/clients/{cid}", headers=entete(admin), json={"demo_publique": True, **champs})
+    return cid
+
+
+def _evenements_jusqua_fin(ws, envoyer=None):
+    import json
+    evenements, envoye = [], False
+    while True:
+        msg = ws.receive()
+        if not msg.get("text"):
+            continue
+        e = json.loads(msg["text"])
+        evenements.append(e)
+        if e["type"] == "ecoute" and envoyer and not envoye:
+            envoye = True
+            for i in range(0, len(envoyer), 640):
+                ws.send_bytes(envoyer[i:i + 640])
+        if e["type"] == "fin":
+            return evenements
+
+
+def test_silence_relance_puis_raccroche(api, monkeypatch):
+    from app.config import reglages
+    from app.telephonie.session_appel import PHRASE_RELANCE, PHRASE_SILENCE_FIN
+    monkeypatch.setattr(reglages, "silence_relance", 0.6)
+    cid = _client_web(api, "silence@test.ma")
+    with api.websocket_connect(f"/ws/appel?client_id={cid}") as ws:
+        ev = _evenements_jusqua_fin(ws)            # on ne dit rien du tout
+    textes = [e["texte"] for e in ev if e["type"] == "texte"]
+    assert textes[1:] == [PHRASE_RELANCE, PHRASE_SILENCE_FIN]
+
+
+def test_audio_incompris_puis_transfert(api, monkeypatch):
+    from app.telephonie.session_appel import PHRASES_PAS_ENTENDU
+
+    class STTCapricieux:
+        n = 0
+
+        def transcrire(self, audio, contexte=""):
+            STTCapricieux.n += 1
+            return "" if STTCapricieux.n == 1 else "Je veux parler à quelqu'un, c'est urgent."
+
+    class LLMTransfert(FauxLLM):
+        reponse = "Bien sûr, je vous passe tout de suite un membre de l'équipe. [TRANSFERT]"
+
+    cid = _client_web(api, "transfert@test.ma", numero_transfert="0522112233")
+    anciens = (fabrique._cache["stt"], fabrique._cache["llm"])
+    fabrique.definir(stt_=STTCapricieux(), llm_=LLMTransfert())
+    try:
+        parole = _parole_16k(1.2, 0.3) + _parole_16k(1.0, 0)
+        with api.websocket_connect(f"/ws/appel?client_id={cid}") as ws:
+            import json
+            ev, envois = [], 0
+            while True:
+                msg = ws.receive()
+                if not msg.get("text"):
+                    continue
+                e = json.loads(msg["text"])
+                ev.append(e)
+                if e["type"] == "ecoute" and envois < 2:      # parle, puis reparle après « vous pouvez répéter ? »
+                    envois += 1
+                    for i in range(0, len(parole), 640):
+                        ws.send_bytes(parole[i:i + 640])
+                if e["type"] == "fin":
+                    break
+    finally:
+        fabrique.definir(stt_=anciens[0], llm_=anciens[1])
+
+    textes = [e["texte"] for e in ev if e["type"] == "texte"]
+    assert PHRASES_PAS_ENTENDU[0] in textes                     # 1er essai incompris : elle fait répéter
+    assert "Je veux parler à quelqu'un, c'est urgent." in textes
+    assert any(e["type"] == "note" and e["texte"].startswith("Transfert") for e in ev)
+    with SessionLocale() as db:
+        appel = db.query(Appel).filter_by(client_id=cid).one()
+        assert appel.transfert_vers == "0522112233"
+        uuid_appel = appel.uuid
+    assert api.get("/interne/transfert", params={"uuid": uuid_appel, "cle": "cle-test"}).text == "0522112233"
+
+
+# ------------------------------------------------------------ paramètres, notifications, sécurité
+def test_parametres_notifications_et_securite(api, monkeypatch):
+    import time
+    from app import notifications
+    from app.config import reglages
+
+    cid = _client_web(api, "notif@test.ma")
+    token = connecter(api, "notif@test.ma", "secret9")
+    h = entete(token)
+
+    p = api.get("/api/moi/parametres", headers=h).json()
+    assert p["email_disponible"] is False and p["telegram_disponible"] is False
+    assert api.put("/api/moi/parametres", headers=h, json={"notif_email": "pas-un-email"}).status_code == 400
+    p = api.put("/api/moi/parametres", headers=h, json={"notif_email": "accueil@cabinet.ma",
+                                                        "numero_transfert": "+212 6 61 23 45 67"}).json()
+    assert p["notif_email"] == "accueil@cabinet.ma" and p["numero_transfert"] == "212661234567"
+    assert api.post("/api/moi/parametres/notifications/tester", headers=h).status_code == 400   # rien de configuré
+
+    # la plateforme configure l'e-mail et Telegram (simulés)
+    envoyes = []
+    monkeypatch.setattr(reglages, "smtp_hote", "smtp.test")
+    monkeypatch.setattr(reglages, "smtp_utilisateur", "robot@test")
+    monkeypatch.setattr(reglages, "smtp_mot_de_passe", "x")
+    monkeypatch.setattr(reglages, "telegram_bot_token", "123:abc")
+    monkeypatch.setattr(notifications, "envoyer_email", lambda dest, sujet, texte: envoyes.append(("email", dest, texte)))
+    monkeypatch.setattr(notifications, "envoyer_telegram", lambda chat, texte: envoyes.append(("telegram", chat, texte)))
+    code = notifications.code_liaison(cid)
+    monkeypatch.setattr(notifications, "_telegram", lambda methode, **k: {
+        "getMe": {"result": {"username": "AssistanteDemoBot"}},
+        "getUpdates": {"result": [{"message": {"text": f"/start {code}", "chat": {"id": 987654}}}]}}[methode])
+    notifications.nom_du_bot.cache_clear()
+
+    p = api.get("/api/moi/parametres", headers=h).json()
+    assert p["bot_telegram"] == "AssistanteDemoBot" and p["code_telegram"] == code and not p["telegram_lie"]
+    assert api.post("/api/moi/parametres/telegram/lier", headers=h).json()["telegram_lie"] is True
+    r = api.post("/api/moi/parametres/notifications/tester", headers=h)
+    assert r.status_code == 200 and {e[0] for e in envoyes} == {"email", "telegram"}
+
+    # après un appel, le résumé part tout seul
+    envoyes.clear()
+    _appel_web(api, cid)
+    for _ in range(50):
+        if len(envoyes) >= 2:
+            break
+        time.sleep(0.05)
+    assert {e[0] for e in envoyes} == {"email", "telegram"}
+    assert "Un client veut un rendez-vous lundi." in envoyes[0][2]
+    assert envoyes[1][1] == "987654"
+    notifications.nom_du_bot.cache_clear()
+
+    # mot de passe
+    assert api.post("/api/moi/parametres/mot-de-passe", headers=h,
+                    json={"ancien": "faux", "nouveau": "nouveau-mdp-1"}).status_code == 400
+    assert api.post("/api/moi/parametres/mot-de-passe", headers=h,
+                    json={"ancien": "secret9", "nouveau": "nouveau-mdp-1"}).status_code == 204
+    connecter(api, "notif@test.ma", "nouveau-mdp-1")
+
+    # trop d'essais de connexion ratés : blocage temporaire
+    for _ in range(5):
+        assert api.post("/api/auth/connexion", json={"email": "notif@test.ma", "mot_de_passe": "x"}).status_code == 401
+    assert api.post("/api/auth/connexion", json={"email": "notif@test.ma", "mot_de_passe": "nouveau-mdp-1"}).status_code == 429
+
+
+# ------------------------------------------------------------ statistiques
+def test_analyse_et_statistiques(api):
+    import asyncio
+    from app.conversation import analyser_appel
+
+    class LLMJson:
+        async def completer(self, messages):
+            return 'Voici :\n{"resume": "Question sur les tarifs.", "motif": "Tarifs", "sentiment": "négatif", "resultat": "information"}'
+    a = asyncio.run(analyser_appel(LLMJson(), [("appelant", "c'est combien ?")]))
+    assert a == {"resume": "Question sur les tarifs.", "motif": "tarifs", "sentiment": "negatif", "resultat": "information"}
+
+    from app.demo import creer_donnees_demo
+    creer_donnees_demo()
+    h = entete(connecter(api, "cabinet@demo.ma", "demo1234"))
+    s = api.get("/api/moi/statistiques/detail?jours=30", headers=h).json()
+    k = s["indicateurs"]
+    assert k["appels"] > 50 and k["recus"] + k["emis"] == k["appels"]
+    assert len(s["par_jour"]) == 30 and len(s["par_heure"]) == 24
+    assert sum(j["recus"] + j["emis"] for j in s["par_jour"]) == k["appels"]
+    assert sum(s["sentiments"].values()) > 0 and s["motifs"][0]["nombre"] >= s["motifs"][-1]["nombre"]
+    assert 0 <= k["taux_rdv"] <= 100 and k["questions_ouvertes"] == 2
+    assert api.get("/api/moi/statistiques/detail?jours=7", headers=h).json()["indicateurs"]["appels"] < k["appels"]
+
+    r = api.get("/api/moi/export/appels.csv", headers=h)
+    assert r.status_code == 200 and r.text.startswith("﻿date;sens;numero")
+    assert len(r.text.strip().splitlines()) >= k["appels"]
+    r = api.get("/api/moi/export/rendez-vous.csv", headers=h)
+    assert "Salma Bennani" in r.text
+    assert api.get("/api/moi/export/appels.csv").status_code == 401
