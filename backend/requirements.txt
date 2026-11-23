@@ -1,6 +1,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
+psycopg[binary]>=3.2
 pydantic-settings>=2.4
 bcrypt>=4.1
 pyjwt>=2.9
@@ -16,4 +17,3 @@ google-api-python-client>=2.100
 google-auth>=2.20
 pypdf>=4.0
 python-multipart>=0.0.9
-

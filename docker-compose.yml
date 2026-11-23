@@ -1,0 +1,53 @@
+# Lance toute la plateforme : base de données + IA (Ollama) + API/serveur d'appels
+#   docker compose up -d --build
+#   puis une seule fois : docker compose exec ollama ollama pull qwen2.5:3b
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plateforme
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-plateforme}
+      POSTGRES_DB: plateforme
+    volumes:
+      - donnees_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plateforme"]
+      interval: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - modeles_ollama:/root/.ollama
+    # Avec une carte NVIDIA, décommente :
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://plateforme:${POSTGRES_PASSWORD:-plateforme}@db:5432/plateforme
+      OLLAMA_HOST: http://ollama:11434
+      VOIX_PIPER: /app/voices/fr_FR-siwis-medium.onnx
+    ports:
+      - "8000:8000"   # tableau de bord + API
+      - "9092:9092"   # AudioSocket (Asterisk)
+    volumes:
+      - modeles_whisper:/root/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+
+volumes:
+  donnees_db:
+  modeles_ollama:
+  modeles_whisper:
