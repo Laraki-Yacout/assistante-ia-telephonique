@@ -14,9 +14,9 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..agenda.creneaux import fuseau
+from ..agenda.creneaux import fuseau, lire_jours, lire_plages
 from ..database import get_db
-from ..models import Appel, Client, QuestionSansReponse, RendezVous
+from ..models import Appel, Client, Contact, QuestionSansReponse, RendezVous
 from ..securite import client_connecte
 
 router = APIRouter(prefix="/api/moi", tags=["statistiques"])
@@ -43,6 +43,8 @@ class Indicateurs(BaseModel):
     satisfaction: float | None      # % de sentiments positifs parmi les appels analysés
     rdv_pris: int
     questions_ouvertes: int
+    hors_horaires: int              # appels reçus quand l'entreprise est fermée (normalement perdus)
+    minutes_ia: int                 # temps de téléphone pris en charge par l'IA
 
 
 class Statistiques(BaseModel):
@@ -53,6 +55,8 @@ class Statistiques(BaseModel):
     motifs: list[Compte]
     sentiments: dict[str, int]
     resultats: dict[str, int]
+    langues: dict[str, int]
+    issues: dict[str, int]          # résultats des appels sortants (commandes confirmées, annulées...)
 
 
 def _utc(d: datetime) -> datetime:
@@ -82,6 +86,21 @@ def statistiques_detaillees(jours: int = Query(30, ge=1, le=365), client: Client
         if a.direction == "entrant":
             par_heure[local.hour] += 1
 
+    # l'entreprise est-elle ouverte à cette heure ? (horaires de l'agenda)
+    jours_ouverts, plages = lire_jours(client.jours_ouverts), lire_plages(client.plages_horaires)
+
+    def ferme(d: datetime) -> bool:
+        local = _utc(d).astimezone(tz)
+        if local.isoweekday() not in jours_ouverts:
+            return True
+        return not any(debut <= local.time() < fin for debut, fin in plages)
+
+    hors_horaires = sum(1 for a in appels if a.direction == "entrant" and ferme(a.debut))
+    issues = Counter(c.issue for c in db.scalars(select(Contact).where(
+        Contact.client_id == client.id, Contact.issue.is_not(None),
+        Contact.dernier_essai >= depuis)).all())
+    langues = Counter(a.langue or "fr" for a in appels)
+
     analyses = [a for a in appels if a.sentiment]
     sentiments = Counter(a.sentiment for a in analyses)
     resultats = Counter(a.resultat or "non_classe" for a in appels)
@@ -100,12 +119,15 @@ def statistiques_detaillees(jours: int = Query(30, ge=1, le=365), client: Client
             taux_rdv=_pourcentage(resultats.get("rdv_pris", 0), len(appels)),
             taux_autonomie=_pourcentage(len(appels) - resultats.get("transfere", 0), len(appels)),
             satisfaction=_pourcentage(sentiments.get("positif", 0), len(analyses)) if analyses else None,
-            rdv_pris=rdv_pris, questions_ouvertes=questions),
+            rdv_pris=rdv_pris, questions_ouvertes=questions, hors_horaires=hors_horaires,
+            minutes_ia=round(sum(a.duree_secondes for a in appels) / 60)),
         par_jour=[Jour(date=d, recus=v[0], emis=v[1]) for d, v in par_jour.items()],
         par_heure=par_heure,
         motifs=[Compte(nom=m, nombre=n) for m, n in motifs.most_common(8)],
         sentiments={k: sentiments.get(k, 0) for k in ("positif", "neutre", "negatif")},
         resultats=dict(resultats),
+        langues=dict(langues),
+        issues=dict(issues),
     )
 
 

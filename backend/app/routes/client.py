@@ -8,14 +8,15 @@ import wave
 
 import numpy as np
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from ..conversation import (Contexte, prompt_systeme, lire_actions, messages_llm, nettoyer, normaliser_numero, personnaliser,
+from ..conversation import (Contexte, prompt_systeme, lire_actions, lire_issue, messages_llm, nettoyer, normaliser_numero, personnaliser,
                             scenario_pour_contact)
 from ..database import get_db
 from ..models import Appel, Client, Contact
-from .. import connaissances
+from .. import connaissances, site_web
+from pydantic import BaseModel, Field
 from ..agenda import google
 from ..agenda import service as agenda
 from ..agenda.creneaux import date_orale, lire_jours, lire_plages
@@ -60,7 +61,8 @@ async def tester_scenario(donnees: TestScenario, client: Client = Depends(client
         scenario, premiere = client.scenario, client.premiere_phrase
     scenario = prompt_systeme(scenario, Contexte(
         nom_assistante=client.nom_assistante or "Sara", entreprise=client.nom, sortant=donnees.type == "sortant",
-        numero_interlocuteur="0600000000", transfert_possible=bool(client.numero_transfert)))
+        numero_interlocuteur="0600000000", transfert_possible=bool(client.numero_transfert),
+        multilingue=bool(client.multilingue)))
     if client.agenda_actif:
         scenario += await asyncio.to_thread(agenda.texte_pour_ia, client.id, "0600000000")
     scenario += await asyncio.to_thread(connaissances.contexte_pour_ia, client.id, donnees.message)
@@ -76,6 +78,9 @@ async def tester_scenario(donnees: TestScenario, client: Client = Depends(client
         if (rdv := agenda.lire_action_rdv(a)) is not None:
             action = (f"📅 En vrai appel, ce rendez-vous serait réservé : {date_orale(rdv['debut'])} — "
                       f"{rdv['nom']}, {rdv['telephone']}, {rdv['motif']}")
+        elif (issue := lire_issue(a)) is not None:
+            action = f"📋 Résultat noté sur la fiche du contact : {issue[0].replace('_', ' ')}" + (
+                f" ({issue[1]})" if issue[1] else "")
         elif a.upper().startswith("QUESTION") and ":" in a:
             action = (f"❓ Question non trouvée, transmise à l'équipe : « {a.split(':', 1)[1].strip()} » "
                       "(en vrai appel, elle apparaît dans l'onglet Connaissances)")
@@ -171,6 +176,36 @@ async def importer_document(fichier: UploadFile = File(...), client: Client = De
     db.commit()
     connaissances.invalider(client.id)
     return fiche
+
+
+class ImportSite(BaseModel):
+    url: str = Field(min_length=4, max_length=500)
+
+
+@router.post("/connaissances/importer-site", response_model=list[ConnaissanceSortie], status_code=201)
+async def importer_site(donnees: ImportSite, client: Client = Depends(client_connecte),
+                        db: Session = Depends(get_db)):
+    """L'assistante lit le site de l'entreprise : chaque page utile devient une fiche."""
+    try:
+        pages = await asyncio.to_thread(site_web.explorer, donnees.url)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not pages:
+        raise HTTPException(400, "Aucune page lisible trouvée sur ce site (site inaccessible ou fait uniquement d'images)")
+    fiches = []
+    for page in pages:
+        # si la page a déjà été importée, on la met à jour au lieu de la dupliquer
+        fiche = db.scalar(select(Connaissance).where(Connaissance.client_id == client.id,
+                                                     Connaissance.source == "site",
+                                                     Connaissance.titre == page.titre[:300]))
+        if fiche is None:
+            fiche = Connaissance(client_id=client.id, titre=page.titre[:300], source="site")
+            db.add(fiche)
+        fiche.contenu = f"{page.texte[:50_000]}\n\n(Source : {page.url})"
+        fiches.append(fiche)
+    db.commit()
+    connaissances.invalider(client.id)
+    return fiches
 
 
 @router.post("/connaissances/chercher", response_model=list[PassageTrouve])
@@ -314,7 +349,10 @@ def statistiques(client: Client = Depends(client_connecte), db: Session = Depend
 # ------------------------------------------------------------ appels sortants
 @router.get("/contacts", response_model=list[ContactSortie])
 def mes_contacts(client: Client = Depends(exiger_appels_sortants), db: Session = Depends(get_db)):
-    return db.scalars(select(Contact).where(Contact.client_id == client.id).order_by(Contact.id)).all()
+    # d'abord ceux qui restent à appeler, puis les plus récents
+    a_faire = case((Contact.statut.in_(("a_appeler", "en_cours", "sans_reponse")), 0), else_=1)
+    return db.scalars(select(Contact).where(Contact.client_id == client.id)
+                      .order_by(a_faire, Contact.dernier_essai.desc().nulls_last(), Contact.id.desc())).all()
 
 
 @router.post("/contacts", response_model=list[ContactSortie], status_code=201)
@@ -327,7 +365,7 @@ def ajouter_contacts(contacts: list[ContactCreation], client: Client = Depends(e
     for c in contacts:
         numero = normaliser_numero(c.numero)
         if numero:
-            nouveaux.append(Contact(client_id=client.id, nom=c.nom.strip(), numero=numero))
+            nouveaux.append(Contact(client_id=client.id, nom=c.nom.strip(), numero=numero, details=c.details.strip()))
     if not nouveaux:
         raise HTTPException(400, "Aucun numéro valide")
     db.add_all(nouveaux)

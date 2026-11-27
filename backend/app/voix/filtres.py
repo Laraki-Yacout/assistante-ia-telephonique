@@ -7,6 +7,10 @@ PHRASES_FANTOMES = (
     "sous-titres réalisés par", "sous-titrage", "amara.org", "merci d'avoir regardé",
     "merci de votre attention", "abonnez-vous", "n'oubliez pas de vous abonner",
     "radio-canada", "♪",
+    # en arabe : « abonnez-vous à la chaîne », « traduction de… »
+    "اشتركوا في القناة", "اشترك في القناة", "ترجمة نانسي", "شكرا للمشاهدة", "شكرا على المشاهدة",
+    # en anglais
+    "thanks for watching", "thank you for watching", "subscribe to",
 )
 
 

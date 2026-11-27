@@ -26,6 +26,9 @@ from ..conversation import (SCENARIO_RAPPEL, Contexte, analyser_appel, prompt_sy
 from ..database import SessionLocale
 from ..models import Appel, Contact, Message, QuestionSansReponse, maintenant
 from ..voix import fabrique
+from .. import langues
+from ..conversation import lire_issue
+from collections import Counter
 from .audio import TAUX_TELEPHONE, DetecteurParole, float_vers_pcm16, pcm16_vers_float, reechantillonner
 from .audiosocket import AUDIO, ERREUR, IDENTIFIANT, RACCROCHER, ConnexionAudio, lire_uuid
 
@@ -86,7 +89,7 @@ async def demarrer_session(uuid: str, conn, interruption: bool | None = None, du
         scenario = prompt_systeme(scenario, Contexte(
             nom_assistante=client.nom_assistante or "Sara", entreprise=client.nom,
             sortant=appel.direction == "sortant", numero_interlocuteur=numero_interlocuteur,
-            transfert_possible=bool(client.numero_transfert)))
+            transfert_possible=bool(client.numero_transfert), multilingue=bool(client.multilingue)))
         if getattr(conn, "attend_resume", False):
             source = "navigateur"
         elif contact is not None and contact.planifie_le is not None:
@@ -97,7 +100,7 @@ async def demarrer_session(uuid: str, conn, interruption: bool | None = None, du
                        interruption=interruption, duree_max=duree_max,
                        agenda_client_id=client.id if client.agenda_actif else None,
                        rdv_lie_id=contact.rendez_vous_id if contact else None,
-                       numero_interlocuteur=numero_interlocuteur)
+                       numero_interlocuteur=numero_interlocuteur, multilingue=bool(client.multilingue))
         appel_id, direction, client_id = appel.id, appel.direction, appel.client_id
 
     session = SessionAppel(conn, appel_id, scenario, premiere, **options)
@@ -113,8 +116,12 @@ class SessionAppel:
                  contact_id: int | None = None, vocabulaire: str = "", voix: str | None = None,
                  interruption: bool | None = None, duree_max: int | None = None,
                  agenda_client_id: int | None = None, rdv_lie_id: int | None = None, numero_interlocuteur: str = "",
-                 source: str = "appel_recu", client_id: int | None = None):
+                 source: str = "appel_recu", client_id: int | None = None, multilingue: bool = False):
         self.conn = conn
+        self.multilingue = multilingue
+        self.langue = "fr"                       # langue actuelle de la personne
+        self.langues_entendues: Counter = Counter()
+        self.issue: tuple[str, str] | None = None   # résultat d'un appel sortant (commande confirmée...)
         self.client_id = client_id
         self.source = source
         self.a_reserve = False
@@ -204,20 +211,19 @@ class SessionAppel:
             if audio is None:
                 if not detecteur.parle and boucle.time() - derniere_activite > reglages.silence_relance:
                     if relances == 0:
-                        await self._dire(PHRASE_RELANCE)
+                        await self._dire(langues.phrase("relance", self.langue))
                         relances, derniere_activite = 1, boucle.time()
                     else:
-                        await self._dire(PHRASE_SILENCE_FIN)
+                        await self._dire(langues.phrase("silence_fin", self.langue))
                         return
                 continue
 
             self._notifier({"type": "reflexion"})
-            texte = await asyncio.to_thread(
-                self.stt.transcrire, reechantillonner(audio, self.taux, 16000), self.vocabulaire)
+            texte = await self._transcrire(reechantillonner(audio, self.taux, 16000))
             if not texte:
                 # du son, mais rien de compréhensible : on demande de répéter (2 fois au maximum)
                 if len(audio) / self.taux >= 1.0 and incompris < 2:
-                    await self._dire(PHRASES_PAS_ENTENDU[incompris % len(PHRASES_PAS_ENTENDU)])
+                    await self._dire(langues.phrase("pas_entendu", self.langue, incompris))
                     incompris += 1
                 else:
                     self._notifier({"type": "ecoute"})
@@ -231,6 +237,19 @@ class SessionAppel:
             derniere_activite = boucle.time()
             if fin or self.transfert:
                 return
+
+    async def _transcrire(self, audio_16k) -> str:
+        """Voix -> texte. En mode multilingue, détecte aussi la langue de la personne."""
+        if self.multilingue and hasattr(self.stt, "transcrire_langue"):
+            texte, langue = await asyncio.to_thread(self.stt.transcrire_langue, audio_16k, self.vocabulaire)
+            if texte and langue:
+                if langue != self.langue:
+                    log.info("Appel %s : la personne parle maintenant en %s", self.appel_id, langue)
+                    self._notifier({"type": "note", "texte": "Langue : " + langues.NOMS_LANGUES[langue]})
+                self.langue = langue
+                self.langues_entendues[langue] += 1
+            return texte
+        return await asyncio.to_thread(self.stt.transcrire, audio_16k, self.vocabulaire)
 
     async def _dire(self, phrase: str):
         """Phrase toute faite, dite immédiatement (sans passer par l'IA)."""
@@ -267,13 +286,18 @@ class SessionAppel:
         except Exception:
             log.exception("Le moteur d'IA a échoué")
             if not dit:
-                self._notifier({"type": "texte", "role": "ia", "texte": PHRASE_ERREUR})
-                await self._parler(self._une_phrase(PHRASE_ERREUR))
-                dit.append(PHRASE_ERREUR)
+                erreur = langues.phrase("erreur", self.langue)
+                self._notifier({"type": "texte", "role": "ia", "texte": erreur})
+                await self._parler(self._une_phrase(erreur))
+                dit.append(erreur)
         if dit:
             self._noter("ia", " ".join(dit) + (" […]" if self.interrompu else ""), notifier=False)
         fin = any(a.strip().upper() == "FIN" for a in actions)
         self._noter_questions(actions)
+        for action in actions:
+            if (issue := lire_issue(action)) is not None:
+                self.issue = issue
+                self._notifier({"type": "note", "texte": "Résultat noté : " + issue[0].replace("_", " ")})
         if any(a.strip().upper() == "TRANSFERT" for a in actions):
             await self._transferer()
         if await self._executer_actions(actions) and essai == 0 and not self.raccroche.is_set():
@@ -402,7 +426,9 @@ class SessionAppel:
                 async for phrase in phrases:
                     if coupure.is_set():
                         break
-                    audio, taux = await asyncio.to_thread(self.tts.synthetiser, phrase, self.voix)
+                    voix = (langues.voix_pour(langues.langue_du_texte(phrase, self.langue), self.voix)
+                            if self.multilingue else self.voix)
+                    audio, taux = await asyncio.to_thread(self.tts.synthetiser, phrase, voix)
                     await file_audio.put(float_vers_pcm16(reechantillonner(audio, taux, self.taux)))
             finally:
                 if hasattr(phrases, "aclose"):
@@ -462,10 +488,13 @@ class SessionAppel:
             appel.statut, appel.fin, appel.duree_secondes = "termine", maintenant(), duree
             appel.resume = resume
             appel.motif, appel.sentiment, appel.resultat = analyse["motif"], analyse["sentiment"], analyse["resultat"]
+            appel.langue = self.langues_entendues.most_common(1)[0][0] if self.langues_entendues else "fr"
             if self.contact_id is not None:
                 contact = db.get(Contact, self.contact_id)
                 if contact is not None:
                     contact.statut = "termine"
+                    if self.issue:
+                        contact.issue, contact.issue_detail = self.issue
             db.commit()
         # rappel de la veille : la personne a été jointe, même sans confirmation claire
         agenda.maj_rappel(self.rdv_lie_id, "joint", seulement_si=("prevu", "en_cours", "sans_reponse"))

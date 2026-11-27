@@ -1,5 +1,19 @@
 # Guide d'installation et d'utilisation
 
+## Le plus simple (Windows)
+
+| Fichier | Quand | Ce qu'il fait |
+|---|---|---|
+| `installer.bat` | la première fois, et après chaque nouvelle version | crée l'environnement Python, installe tout, crée `.env`, prépare les comptes de démo |
+| `lancer.bat` | à chaque fois | démarre le site et ouvre le navigateur |
+| `mettre_en_ligne.bat` | pour montrer la démo à quelqu'un | démarre le site et donne un lien public `https://….trycloudflare.com` |
+
+Les comptes de démo ont tous le mot de passe `demo1234` :
+- `cabinet@demo.ma` : cabinet dentaire, rendez-vous, darija ;
+- `boutique@demo.ma` : e-commerce, confirmation des commandes ;
+- `restaurant@demo.ma` : réservations ;
+- `agence@demo.ma` : appels de prospects.
+
 ## Démarrer sur ton PC (sans Docker)
 
 1. Installe Python 3.11 ou 3.12, puis Ollama, puis : `ollama pull qwen2.5:3b`
@@ -172,6 +186,9 @@ python -m pytest -q
 - Pas encore de facturation des clients.
 - Le transfert vers un humain (Asterisk) est prévu dans `extensions.conf` mais n'a pas encore été testé sur une vraie ligne.
 - Un créneau = un rendez-vous (pas encore de gestion de plusieurs praticiens ou salles en parallèle).
+- Darija : la reconnaissance vocale (Whisper) comprend moins bien la darija que le français. À tester sur de vrais appels.
+- « Apprendre de mon site » lit les pages HTML classiques ; un site entièrement construit en JavaScript peut ne rien donner.
+- Les commandes à confirmer s'importent par copier-coller (pas encore de connexion directe à Shopify ou YouCan).
 - Les tables sont créées automatiquement ; pour faire évoluer la base en production, ajouter Alembic.
   (Les nouvelles colonnes sont déjà ajoutées automatiquement au démarrage, sans perdre les données.)
 - Les horaires d'appels sortants s'appliquent tous les jours (pas encore d'exclusion du week-end).

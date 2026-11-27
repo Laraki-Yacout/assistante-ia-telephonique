@@ -34,7 +34,7 @@
   .stat { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:16px; }
   .stat b { display:block; font-size:24px; } .stat span { color:var(--doux); font-size:13px; }
   .chat { height:340px; overflow-y:auto; border:1px solid var(--bord); border-radius:7px; padding:12px; background:var(--fond); margin-bottom:10px; }
-  .bulle { max-width:75%; padding:8px 12px; border-radius:12px; margin:6px 0; font-size:14px; line-height:1.4; }
+  .bulle { unicode-bidi:plaintext; max-width:75%; padding:8px 12px; border-radius:12px; margin:6px 0; font-size:14px; line-height:1.4; }
   .bulle.ia { background:var(--carte); border:1px solid var(--bord); }
   .bulle.appelant { background:var(--accent); color:#fff; margin-left:auto; }
   .ligne { display:flex; gap:8px; align-items:flex-end; } .ligne > * { flex:1; } .ligne > button, .ligne > .fixe { flex:0 0 auto; }
@@ -63,6 +63,12 @@
   svg.graphe rect.barre:hover { opacity:.75; }
   .periode button { background:transparent; color:var(--doux); border:1px solid var(--bord); padding:6px 12px; }
   .periode button.actif { background:var(--texte); color:#fff; border-color:var(--texte); }
+  .en-direct { display:inline-flex; align-items:center; gap:6px; color:#c0392b; font-weight:600; font-size:12px; }
+  .en-direct::before { content:""; width:8px; height:8px; border-radius:50%; background:#ec4647; animation:pouls 1.2s infinite; }
+  @keyframes pouls { 50% { opacity:.25; } }
+  select.modele { width:auto; max-width:250px; font-size:13px; padding:5px 8px; }
+  .roi { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; align-items:end; }
+  .roi input { width:110px; }
   .cache { display:none !important; }
   #connexion { max-width:380px; margin:80px auto; }
 </style>
@@ -137,13 +143,18 @@
         <div class="stat"><b id="sEmis">–</b><span>appels émis par l'IA</span></div>
         <div class="stat"><b id="sMinutes">–</b><span>minutes utilisées</span></div>
       </div>
+      <div id="detailAppel" class="carte cache">
+        <div class="ligne" style="justify-content:space-between;align-items:center">
+          <h2 style="margin:0">Conversation</h2>
+          <button class="secondaire petit fixe" onclick="$('detailAppel').classList.add('cache'); appelOuvert = null">Fermer</button></div>
+        <div id="conversation" class="chat" style="margin-top:10px"></div>
+      </div>
       <div class="carte">
         <h2>Derniers appels</h2>
         <table><thead><tr><th>Type</th><th>Date</th><th>Numéro</th><th>Durée</th><th>Résumé</th></tr></thead>
         <tbody id="listeAppels"></tbody></table>
-      </div>
-      <div id="detailAppel" class="carte cache">
-        <h2>Conversation</h2><div id="conversation" class="chat"></div>
+        <p id="plusAppels" class="cache" style="text-align:center;margin-bottom:0">
+          <button class="secondaire" onclick="nbAppels += 30; chargerAppels()">Afficher plus d'appels</button></p>
       </div>
     </div>
 
@@ -158,16 +169,22 @@
           <select id="voix"></select>
           <button class="secondaire" id="boutonEcouter" onclick="ecouterVoix()">▶ Écouter</button>
         </div></div></div>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--texte);margin-top:14px">
+          <input type="checkbox" id="multilingue" style="width:auto"> <span>🌍 Multilingue : elle comprend et répond aussi en <b>darija</b>, en arabe et en anglais</span></label>
+        <p class="aide" style="margin:4px 0 0 26px">Elle répond dans la langue de la personne et change de voix toute seule (voix marocaine pour la darija).</p>
       </div>
       <div class="carte siRecoit">
-        <h2>Quand quelqu'un vous appelle</h2>
+        <div class="ligne" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Quand quelqu'un vous appelle</h2>
+          <select class="modele fixe" onchange="appliquerModele(this, 'recu')"><option value="">✨ Partir d'un modèle…</option></select></div>
         <p class="aide">L'IA décroche et suit ce scénario.</p>
         <label>Première phrase (dite en décrochant)</label><input id="premierePhrase">
         <label>Scénario : rôle, étapes, informations, règles</label><textarea id="scenario"></textarea>
       </div>
       <div class="carte siAppelle">
-        <h2>Quand l'IA appelle vos contacts</h2>
-        <p class="aide">Écris <b>{nom}</b> pour insérer le nom du contact dans la première phrase.</p>
+        <div class="ligne" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Quand l'IA appelle vos contacts</h2>
+          <select class="modele fixe" onchange="appliquerModele(this, 'emis')"><option value="">✨ Partir d'un modèle…</option></select></div>
+        <p class="aide">Écris <b>{nom}</b> pour insérer le nom du contact dans la première phrase. Les informations de chaque contact
+          (commande, devis…) sont données à l'IA automatiquement.</p>
         <label>Première phrase (dite quand la personne décroche)</label><input id="premierePhraseSortante">
         <label>Scénario : but de l'appel, étapes, règles</label><textarea id="scenarioSortant"></textarea>
       </div>
@@ -196,14 +213,15 @@
       </div>
       <div class="carte">
         <h2>Ajouter des contacts</h2>
-        <p class="aide">Un contact par ligne : <b>Nom ; numéro</b> (tu peux coller une colonne depuis Excel).</p>
-        <textarea id="nouveauxContacts" class="court" placeholder="Karim Alami ; 0612345678&#10;Salma Bennani ; 0698765432"></textarea>
+        <p class="aide">Un contact par ligne : <b>Nom ; numéro ; informations</b> (facultatif : commande, devis, rendez-vous…).
+          Tu peux coller directement depuis Excel.</p>
+        <textarea id="nouveauxContacts" class="court" placeholder="Karim Alami ; 0612345678 ; Commande 1042 : sac en cuir camel, 349 DH, livraison Casablanca&#10;Salma Bennani ; 0698765432"></textarea>
         <p><button onclick="ajouterContacts()">Ajouter</button></p>
         <div id="msgContacts" class="msg"></div>
       </div>
       <div class="carte">
         <h2>Liste <span id="compteContacts" class="resume"></span></h2>
-        <table><thead><tr><th>Nom</th><th>Numéro</th><th>Statut</th><th>Essais</th><th></th></tr></thead>
+        <table><thead><tr><th>Nom</th><th>Numéro</th><th>Statut</th><th>Résultat</th><th>Essais</th><th></th></tr></thead>
         <tbody id="listeContacts"></tbody></table>
       </div>
     </div>
@@ -220,6 +238,16 @@
         </div>
       </div>
       <div class="kpis" id="kpis"></div>
+      <div class="carte" style="margin-bottom:16px">
+        <h2>💰 Ce que l'assistante vous a rapporté</h2>
+        <div class="roi">
+          <div><label>Valeur moyenne d'un rendez-vous ou d'une commande (DH)</label><input id="roiValeur" type="number" min="0" value="300"></div>
+          <div><label>Coût d'une heure de secrétariat (DH)</label><input id="roiHeure" type="number" min="0" value="40"></div>
+          <div><label>Coût d'un colis refusé, aller-retour (DH)</label><input id="roiRetour" type="number" min="0" value="70"></div>
+        </div>
+        <div class="kpis" id="kpisRoi" style="margin:14px 0 0"></div>
+        <p class="aide" id="roiExplication" style="margin-bottom:0"></p>
+      </div>
       <div class="grille-viz">
         <div class="carte"><h2>Appels par jour</h2>
           <div class="legende-viz"><span><i style="background:var(--serie-1)"></i>reçus</span><span><i style="background:var(--serie-2)"></i>émis par l'IA</span></div>
@@ -231,6 +259,8 @@
         <div class="carte"><h2>Humeur des interlocuteurs <span class="resume">· en fin d'appel</span></h2>
           <div id="grapheSentiments"></div>
           <h2 style="margin-top:22px">Comment les appels se terminent</h2><div id="tableResultats"></div></div>
+        <div class="carte"><h2>Langues parlées</h2><div id="grapheLangues"></div>
+          <div id="blocIssues"><h2 style="margin-top:22px">Résultats des appels émis</h2><div id="tableIssues"></div></div></div>
       </div>
     </div>
 
@@ -286,6 +316,17 @@
         <p class="aide">Pendant les appels, l'IA n'a pas trouvé la réponse à ces questions : elle a promis que l'équipe recontacterait
           la personne. Écris la réponse une fois, et l'IA saura répondre la prochaine fois.</p>
         <div id="listeQuestions"></div>
+      </div>
+
+      <div class="carte">
+        <h2>🌐 Apprendre de votre site web</h2>
+        <p class="aide">Donne l'adresse de ton site : l'assistante lit les pages utiles (services, tarifs, contact, FAQ…)
+          et s'en sert pour répondre. Relance-le quand ton site change.</p>
+        <form id="formSite" class="ligne">
+          <input id="urlSite" placeholder="ex. www.cabinet-atlas.ma">
+          <button type="submit" id="boutonSite">Lire le site</button>
+        </form>
+        <div id="msgSite" class="msg"></div>
       </div>
 
       <div class="carte">
@@ -473,7 +514,7 @@ document.querySelectorAll(".onglets button").forEach(b => b.onclick = () => {
   for (const o of ["appels","statistiques","scenario","contacts","rendezvous","connaissances","tester","parametres"])
     $("onglet" + o[0].toUpperCase() + o.slice(1)).classList.toggle("cache", o !== b.dataset.onglet);
   clearInterval(minuteur);
-  if (b.dataset.onglet === "appels") chargerAppels();
+  if (b.dataset.onglet === "appels") { chargerAppels(); minuteur = setInterval(rafraichirDirect, 3000); }
   if (b.dataset.onglet === "contacts") { chargerContacts(); minuteur = setInterval(chargerContacts, 5000); }
   if (b.dataset.onglet === "tester" && !historiqueTest.length) reinitTest();
   if (b.dataset.onglet === "rendezvous") chargerAgenda();
@@ -494,6 +535,7 @@ async function chargerCompte() {
   $("scenario").value = compte.scenario; $("premierePhrase").value = compte.premiere_phrase;
   $("vocabulaire").value = compte.vocabulaire || "";
   $("nomAssistante").value = compte.nom_assistante || "Sara";
+  $("multilingue").checked = !!compte.multilingue;
   $("scenarioSortant").value = compte.scenario_sortant; $("premierePhraseSortante").value = compte.premiere_phrase_sortante;
   afficherCampagne();
   chargerVoix();
@@ -521,29 +563,45 @@ async function ecouterVoix() {
 
 // ---------- appels ----------
 async function chargerAppels() {
-  const [stats, appels] = await Promise.all([api("/api/moi/statistiques"), api("/api/moi/appels")]);
+  const [stats, appels] = await Promise.all([api("/api/moi/statistiques"), api(`/api/moi/appels?limite=${nbAppels + 1}`)]);
+  $("plusAppels").classList.toggle("cache", appels.length <= nbAppels);
+  appels.splice(nbAppels);
   $("sJour").textContent = stats.appels_aujourdhui; $("sRecus").textContent = stats.appels_recus;
   $("sEmis").textContent = stats.appels_emis; $("sMinutes").textContent = stats.minutes_totales;
   $("listeAppels").innerHTML = appels.map(a => `<tr class="cliquable" onclick="voirAppel(${a.id})">
     <td><span class="badge ${a.direction === "sortant" ? "bleu" : ""}">${a.direction === "sortant" ? "↗ émis" : "↙ reçu"}</span></td>
     <td>${dateFr(a.debut)}</td><td>${echapper(a.numero_appelant || "Masqué")}</td>
-    <td>${a.statut === "en_cours" ? "en cours…" : a.statut === "sans_reponse" ? "pas de réponse" : duree(a.duree_secondes)}</td>
+    <td>${a.statut === "en_cours" ? `<span class="en-direct">en direct</span>` : a.statut === "sans_reponse" ? "pas de réponse" : duree(a.duree_secondes)}</td>
     <td class="resume">${a.resultat && RESULTATS[a.resultat] ? `<span class="badge" style="margin-right:6px">${RESULTATS[a.resultat]}</span>` : ""}${echapper(a.resume || "")}</td>
   </tr>`).join("") || `<tr><td colspan="5" class="resume">Aucun appel pour l'instant.</td></tr>`;
 }
-async function voirAppel(id) {
+let appelOuvert = null, signatureAppels = "", nbAppels = 15;
+async function rafraichirDirect() {
+  // suivi en direct : la liste se met à jour toute seule, et la conversation ouverte aussi si l'appel est en cours
+  const appels = await api(`/api/moi/appels?limite=${nbAppels}`).catch(() => null);
+  if (!appels) return;
+  const sig = appels.map(a => a.id + a.statut).join();
+  if (sig !== signatureAppels) chargerAppels();
+  const ouvert = appels.find(a => a.id === appelOuvert);
+  if (ouvert && (ouvert.statut === "en_cours" || sig !== signatureAppels)) voirAppel(appelOuvert, false);
+  signatureAppels = sig;
+}
+async function voirAppel(id, defiler = true) {
+  appelOuvert = id;
   const a = await api(`/api/moi/appels/${id}`);
   $("detailAppel").classList.remove("cache");
+  $("detailAppel").querySelector("h2").innerHTML = "Conversation" + (a.statut === "en_cours" ? ` <span class="en-direct">en direct</span>` : "")
+    + (a.langue && a.langue !== "fr" ? ` <span class="badge bleu">${{ ar:"darija / arabe", en:"anglais" }[a.langue] || a.langue}</span>` : "");
   $("conversation").innerHTML = a.messages.map(m => `<div class="bulle ${m.role}">${echapper(m.texte)}</div>`).join("")
     || `<p class="resume">${a.statut === "termine" ? (a.resume ? "Résumé : " + echapper(a.resume) + "<br>" : "") + "Transcription non conservée pour cet appel."
                                                     : "Aucune conversation (la personne n'a pas décroché)."}</p>`;
-  $("detailAppel").scrollIntoView({ behavior:"smooth" });
+  if (defiler) $("detailAppel").scrollIntoView({ behavior:"smooth", block:"start" });
 }
 
 // ---------- scénarios ----------
 async function enregistrerScenario() {
   const corps = { vocabulaire: $("vocabulaire").value, voix: $("voix").value,
-                  nom_assistante: $("nomAssistante").value.trim() || "Sara" };
+                  nom_assistante: $("nomAssistante").value.trim() || "Sara", multilingue: $("multilingue").checked };
   if (compte.mode !== "appels") Object.assign(corps, { scenario:$("scenario").value, premiere_phrase:$("premierePhrase").value });
   if (compte.mode !== "reception") Object.assign(corps, { scenario_sortant:$("scenarioSortant").value, premiere_phrase_sortante:$("premierePhraseSortante").value });
   try {
@@ -577,17 +635,23 @@ async function chargerContacts() {
   $("listeContacts").innerHTML = contacts.map(c => {
     let [texte, couleur] = STATUTS[c.statut] || [c.statut, ""];
     if (c.planifie_le && c.statut === "a_appeler") { texte = "rappel prévu le " + dateFr(c.planifie_le); couleur = "bleu"; }
-    return `<tr><td>${echapper(c.nom || "–")}</td><td>${echapper(c.numero)}</td>
-      <td><span class="badge ${couleur}">${texte}</span></td><td>${c.tentatives}</td>
+    const [txtIssue, coulIssue] = ISSUES[c.issue] || ["", ""];
+    return `<tr><td>${echapper(c.nom || "–")}${c.details ? `<div class="resume" style="font-size:12px;max-width:320px">${echapper(c.details)}</div>` : ""}</td>
+      <td>${echapper(c.numero)}</td>
+      <td><span class="badge ${couleur}">${texte}</span></td>
+      <td>${txtIssue ? `<span class="badge ${coulIssue}">${txtIssue}</span>` : ""}${c.issue_detail ? `<div class="resume" style="font-size:12px">${echapper(c.issue_detail)}</div>` : ""}</td>
+      <td>${c.tentatives}</td>
       <td>${c.statut !== "en_cours" ? `<button class="secondaire petit" onclick="actionContact(${c.id}, 'rappeler')">Rappeler</button>
           <button class="secondaire petit danger" onclick="actionContact(${c.id}, 'supprimer')">Supprimer</button>` : ""}</td></tr>`;
-  }).join("") || `<tr><td colspan="5" class="resume">Aucun contact.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="resume">Aucun contact.</td></tr>`;
 }
 async function ajouterContacts() {
   const lignes = $("nouveauxContacts").value.split("\n").map(l => l.trim()).filter(Boolean);
   const contacts = lignes.map(l => {
-    const parties = l.split(/[;,\t]/).map(p => p.trim());
-    return parties.length > 1 ? { nom: parties[0], numero: parties[1] } : { nom: "", numero: parties[0] };
+    const sep = l.includes(";") ? ";" : l.includes("\t") ? "\t" : ",";
+    const parties = l.split(sep).map(p => p.trim());
+    return parties.length > 1 ? { nom: parties[0], numero: parties[1], details: parties.slice(2).join(sep === "," ? ", " : " ; ") }
+                              : { nom: "", numero: parties[0] };
   });
   if (!contacts.length) return;
   try {
@@ -601,6 +665,116 @@ async function actionContact(id, action) {
     else await api(`/api/moi/contacts/${id}/rappeler`, { method:"POST" });
   } catch (err) { alert(err.message); }
   chargerContacts();
+}
+
+
+// ---------- modèles de scénario ----------
+const ISSUES = { confirmee:["confirmée","vert"], annulee:["annulée","rouge"], modifiee:["modifiée","orange"],
+                 rappeler:["à rappeler","bleu"], interesse:["intéressé","vert"], pas_interesse:["pas intéressé",""] };
+const MODELES = {
+  recu: {
+    "Cabinet médical ou dentaire": ["Cabinet {e}, bonjour ! Je suis {a}, comment puis-je vous aider ?",
+`Tu es l'assistante du {e}.
+Ton rôle : prendre les rendez-vous, répondre aux questions pratiques et rassurer les patients.
+Étapes : 1. Comprendre le motif (contrôle, douleur, urgence…). 2. En cas de douleur forte ou d'urgence, proposer le premier créneau libre.
+3. Demander le nom et vérifier le numéro. 4. Réserver puis récapituler.
+Règles : tu ne donnes jamais d'avis médical. Si la personne décrit une urgence vitale, dis-lui d'appeler le 15 (SAMU) ou le 150.`],
+    "Restaurant": ["{e}, bonjour ! Ici {a}, je vous écoute.",
+`Tu es l'assistante du restaurant {e}.
+Ton rôle : prendre les réservations de table et répondre aux questions (menu, horaires, accès, allergies).
+Pour une réservation : jour, heure, nombre de personnes, nom, et intérieur ou terrasse. Récapitule avant de confirmer.
+Pour les groupes de plus de 10 personnes ou un événement privé, prends un message pour le gérant.`],
+    "Agence immobilière": ["{e}, bonjour ! Je suis {a}, que puis-je faire pour vous ?",
+`Tu es l'assistante de l'agence immobilière {e}.
+Ton rôle : qualifier les demandes et fixer des visites.
+Pour un acheteur ou locataire : type de bien, quartier, budget, date souhaitée. Pour un vendeur : type de bien, adresse, propose une estimation gratuite.
+Fixe une visite ou un rendez-vous d'estimation, puis récapitule.`],
+    "Salon de beauté / coiffure": ["{e}, bonjour ! Ici {a}, comment puis-je vous aider ?",
+`Tu es l'assistante du salon {e}.
+Ton rôle : prendre les rendez-vous (coupe, couleur, soins, onglerie…) et donner les tarifs de la base de connaissances.
+Demande la prestation, le jour souhaité et le nom. Propose deux créneaux libres maximum à la fois.`],
+    "Garage automobile": ["Garage {e}, bonjour ! {a} à l'appareil.",
+`Tu es l'assistante du garage {e}.
+Ton rôle : prendre les rendez-vous d'entretien et de réparation.
+Demande la marque et le modèle du véhicule, le problème ou l'entretien voulu, puis propose un créneau.
+Pour un devis précis, prends un message : un mécanicien rappellera.`],
+  },
+  emis: {
+    "Confirmation de commandes (e-commerce, paiement à la livraison)": ["Bonjour, je suis bien avec {nom} ? Ici {a}, de la boutique {e}, je vous appelle pour votre commande.",
+`Tu appelles un client qui a passé une commande en ligne, payable à la livraison. Les détails de la commande sont dans les informations du contact.
+Étapes : 1. Vérifie que tu parles à la bonne personne. 2. Rappelle le produit et le prix total.
+3. Confirme l'adresse et la ville de livraison, et demande le meilleur moment pour la livraison.
+4. Si le client confirme : remercie-le et écris [ISSUE: confirmee].
+Si le client veut changer quelque chose (adresse, taille, couleur, date) : note le changement et écris [ISSUE: modifiee | le changement].
+Si le client annule : demande poliment pourquoi, ne force pas, et écris [ISSUE: annulee | la raison].
+S'il n'est pas disponible : demande quand rappeler et écris [ISSUE: rappeler | le moment].`],
+    "Relance de devis ou de prospects": ["Bonjour {nom}, ici {a} de {e}. Je vous appelle au sujet de votre demande, vous avez une minute ?",
+`Tu rappelles une personne qui a demandé un devis ou des informations (voir les informations du contact).
+But : savoir si elle est toujours intéressée et fixer un rendez-vous avec un conseiller.
+Pose au maximum trois questions pour comprendre son besoin et son délai.
+Termine par [ISSUE: interesse | besoin et délai] ou [ISSUE: pas_interesse | raison] ou [ISSUE: rappeler | moment].`],
+    "Enquête de satisfaction": ["Bonjour {nom}, ici {a} de {e}. Je vous appelle pour avoir votre avis, ça prendra une minute.",
+`Tu appelles un client pour connaître sa satisfaction après son achat ou sa visite.
+Pose trois questions, une par une : une note de un à cinq, ce qu'il a aimé, ce qu'on peut améliorer.
+Remercie-le chaleureusement. Si la note est de un ou deux, excuse-toi et propose qu'un responsable le rappelle : [ISSUE: rappeler | problème].
+Sinon écris [ISSUE: confirmee | la note et le commentaire].`],
+  },
+};
+function remplirModeles() {
+  document.querySelectorAll("select.modele").forEach(sel => {
+    const type = sel.getAttribute("onchange").includes("'recu'") ? "recu" : "emis";
+    sel.innerHTML = `<option value="">✨ Partir d'un modèle…</option>` +
+      Object.keys(MODELES[type]).map(n => `<option>${echapper(n)}</option>`).join("");
+  });
+}
+function appliquerModele(sel, type) {
+  const modele = MODELES[type][sel.value]; sel.value = "";
+  if (!modele) return;
+  const [ph, sc] = modele.map(t => t.replaceAll("{e}", compte.nom).replaceAll("{a}", $("nomAssistante").value.trim() || "Sara"));
+  const [champPh, champSc] = type === "recu" ? ["premierePhrase", "scenario"] : ["premierePhraseSortante", "scenarioSortant"];
+  if ($(champSc).value.trim() && !confirm("Remplacer le scénario actuel par ce modèle ?")) return;
+  $(champPh).value = ph; $(champSc).value = sc;
+  message($("msgScenario"), "Modèle chargé : adapte-le si besoin, puis clique sur « Enregistrer ».", true);
+}
+remplirModeles();
+
+// ---------- apprendre du site web ----------
+$("formSite").onsubmit = async e => {
+  e.preventDefault();
+  const url = $("urlSite").value.trim();
+  if (!url) return;
+  $("boutonSite").disabled = true; $("boutonSite").textContent = "Lecture en cours…";
+  message($("msgSite"), "L'assistante lit ton site, ça peut prendre jusqu'à une minute…", true);
+  try {
+    const fiches = await api("/api/moi/connaissances/importer-site", { method:"POST", body: JSON.stringify({ url }) });
+    message($("msgSite"), `✅ ${fiches.length} page(s) apprise(s) : ${fiches.map(f => f.titre).slice(0, 5).join(", ")}${fiches.length > 5 ? "…" : ""}`, true);
+    chargerConnaissances();
+  } catch (err) { message($("msgSite"), err.message, false); }
+  $("boutonSite").disabled = false; $("boutonSite").textContent = "Lire le site";
+};
+
+// ---------- valeur générée (ROI) ----------
+let derniereStats = null;
+for (const id of ["roiValeur", "roiHeure", "roiRetour"]) {
+  try { const v = localStorage.getItem(id); if (v !== null) $(id).value = v; } catch (e) {}
+  $(id).oninput = () => { try { localStorage.setItem(id, $(id).value); } catch (e) {} afficherRoi(); };
+}
+function afficherRoi() {
+  const s = derniereStats; if (!s) return;
+  const k = s.indicateurs, valeur = +$("roiValeur").value || 0, heure = +$("roiHeure").value || 0, retour = +$("roiRetour").value || 0;
+  const rdv = s.resultats.rdv_pris || 0, annulees = s.issues.annulee || 0;
+  const confirmees = (s.issues.confirmee || 0) + (s.issues.modifiee || 0) + (s.issues.interesse || 0);
+  const heures = k.minutes_ia / 60 * 1.5;          // un humain passe aussi du temps à noter, rappeler, reporter
+  const gagne = Math.round(heures * heure + annulees * retour);
+  const ca = Math.round((rdv + confirmees) * valeur);
+  const fmt = n => n.toLocaleString("fr-FR");
+  $("kpisRoi").innerHTML = [
+    [k.hors_horaires, "appels pris quand vous étiez fermé", "sans l'IA : messagerie ou appel perdu"],
+    [fmt(Math.round(heures)) + " h", "de téléphone économisées", `${k.minutes_ia} min d'appels + le temps de noter et rappeler`],
+    [fmt(ca) + " DH", "de rendez-vous et commandes obtenus", `${rdv + confirmees} × ${fmt(valeur)} DH`],
+    [fmt(gagne) + " DH", "de coûts évités", annulees ? `dont ${annulees} colis refusés évités` : "temps de secrétariat"],
+  ].map(([v, l, p]) => `<div class="kpi"><b>${v}</b><span>${l}</span><small>${p}</small></div>`).join("");
+  $("roiExplication").textContent = `Sur les ${s.jours} derniers jours. Modifie les montants ci-dessus pour les adapter à ton activité : le calcul se met à jour.`;
 }
 
 // ---------- statistiques ----------
@@ -619,7 +793,7 @@ function barres(donnees, { hauteur = 180, series, etiquette, toutesLesN = 1 }) {
   // donnees : [{ label, valeurs:[...] }] ; barres empilées, une seule échelle
   const L = 600, H = hauteur, g = 28, b = 22, n = donnees.length;
   const max = Math.max(1, ...donnees.map(d => d.valeurs.reduce((a, v) => a + v, 0)));
-  const pas = Math.pow(10, Math.floor(Math.log10(max))); const haut = Math.ceil(max / pas) * pas;
+  const pas = Math.pow(10, Math.floor(Math.log10(max))); const haut = Math.max(2, Math.ceil(max / pas) * pas);
   const largeur = (L - g) / n, bw = Math.max(2, Math.min(28, largeur * 0.7));
   let svg = `<svg class="graphe" viewBox="0 0 ${L} ${H + b}" role="img">`;
   for (let i = 0; i <= 2; i++) { const y = H - (H - 8) * i / 2;
@@ -643,7 +817,14 @@ async function chargerStatistiques() {
   $("kpis").innerHTML = [
     [k.appels, "appels", `${k.recus} reçus · ${k.emis} émis`],
     [fmtDuree(k.duree_moyenne), "durée moyenne", ""],
-    [k.taux_rdv + " %", "se terminent par un rendez-vous", `${s.resultats.rdv_pris || 0} rendez-vous pris par l'IA`],
+    (() => {
+      // boutique ou campagne d'appels : le bon indicateur est le taux de confirmation, pas les rendez-vous
+      const tot = Object.values(s.issues).reduce((a, v) => a + v, 0);
+      const ok = (s.issues.confirmee || 0) + (s.issues.modifiee || 0) + (s.issues.interesse || 0);
+      return tot > (s.resultats.rdv_pris || 0)
+        ? [Math.round(100 * ok / tot) + " %", "de réponses positives aux appels émis", `${ok} confirmées sur ${tot}`]
+        : [k.taux_rdv + " %", "se terminent par un rendez-vous", `${s.resultats.rdv_pris || 0} rendez-vous pris par l'IA`];
+    })(),
     [k.taux_autonomie + " %", "réglés sans aide humaine", ""],
     [k.satisfaction === null ? "–" : k.satisfaction + " %", "interlocuteurs satisfaits", ""],
     [k.questions_ouvertes, "questions à traiter", k.questions_ouvertes ? "voir l'onglet Connaissances" : ""],
@@ -656,7 +837,7 @@ async function chargerStatistiques() {
     s.par_jour.filter(j => j.recus || j.emis).map(j => `<tr><td>${jourCourt(j.date)}</td><td>${j.recus}</td><td>${j.emis}</td></tr>`).join("")}</tbody></table>`;
 
   const heures = s.par_heure.map((v, h) => ({ label: h + "h", valeurs: [v] })).slice(7, 22);
-  $("grapheHeures").innerHTML = barres(heures, { series: ["var(--serie-1)"], hauteur: 150, toutesLesN: 2,
+  $("grapheHeures").innerHTML = !heures.some(h => h.valeurs[0]) ? `<p class="resume">Pas d'appels reçus sur la période.</p>` : barres(heures, { series: ["var(--serie-1)"], hauteur: 150, toutesLesN: 2,
     etiquette: (d, i, v) => `${d.label} : ${v} appel${v > 1 ? "s" : ""}` });
 
   const maxM = Math.max(1, ...s.motifs.map(m => m.nombre));
@@ -671,6 +852,19 @@ async function chargerStatistiques() {
       s.sentiments[c] ? `<span title="${l} : ${s.sentiments[c]}" style="flex:${s.sentiments[c]};background:${col};border-radius:4px"></span>` : "").join("")}</div>
     <div class="legende-viz">${SENT.map(([c, l, col]) => `<span><i style="background:${col}"></i>${l} · ${Math.round(100 * s.sentiments[c] / total)} %</span>`).join("")}</div>`
     : `<p class="resume">Pas encore d'appels analysés.</p>`;
+
+  derniereStats = s; afficherRoi();
+  const LANG = { fr:["français","var(--serie-1)"], ar:["darija / arabe","var(--serie-2)"], en:["anglais","#00b894"] };
+  const totalL = Object.values(s.langues).reduce((a, v) => a + v, 0);
+  const ordreL = ["fr", "ar", "en"].filter(l => s.langues[l]);
+  $("grapheLangues").innerHTML = totalL ? `<div style="display:flex;gap:2px;height:18px;margin:12px 0 8px">${ordreL.map(l =>
+      `<span title="${LANG[l][0]} : ${s.langues[l]}" style="flex:${s.langues[l]};background:${LANG[l][1]};border-radius:4px"></span>`).join("")}</div>
+    <div class="legende-viz">${ordreL.map(l => `<span><i style="background:${LANG[l][1]}"></i>${LANG[l][0]} · ${Math.round(100 * s.langues[l] / totalL)} %</span>`).join("")}</div>`
+    : `<p class="resume">Pas encore d'appels.</p>`;
+  const iss = Object.entries(s.issues).sort((a, b) => b[1] - a[1]);
+  $("blocIssues").classList.toggle("cache", !iss.length);
+  $("tableIssues").innerHTML = `<table><tbody>${iss.map(([r, n]) =>
+    `<tr><td><span class="badge ${(ISSUES[r] || ["", ""])[1]}">${(ISSUES[r] || [r])[0]}</span></td><td style="text-align:right"><b>${n}</b></td></tr>`).join("")}</tbody></table>`;
 
   const res = Object.entries(s.resultats).sort((a, b) => b[1] - a[1]);
   $("tableResultats").innerHTML = res.length ? `<table><tbody>${res.map(([r, n]) =>

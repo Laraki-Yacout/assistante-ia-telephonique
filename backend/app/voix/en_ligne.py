@@ -32,6 +32,8 @@ VOIX_EDGE = [
     ("fr-BE-CharlineNeural", "Charline — femme, Belgique"),
     ("fr-CH-ArianeNeural", "Ariane — femme, Suisse"),
     ("fr-CA-SylvieNeural", "Sylvie — femme, Québec"),
+    ("ar-MA-MounaNeural", "Mouna — femme, Maroc (arabe / darija)"),
+    ("ar-MA-JamalNeural", "Jamal — homme, Maroc (arabe / darija)"),
 ]
 
 
@@ -46,19 +48,36 @@ class GroqSTT:
         _verifier_cle()
         self.client = OpenAI(api_key=reglages.groq_cle, base_url=GROQ_URL, timeout=15, max_retries=1)
 
-    def transcrire(self, audio_16k: np.ndarray, contexte: str = "") -> str:
+    @staticmethod
+    def _wav(audio_16k: np.ndarray) -> bytes:
         tampon = io.BytesIO()
         with wave.open(tampon, "wb") as f:
             f.setnchannels(1)
             f.setsampwidth(2)
             f.setframerate(16000)
             f.writeframes((np.clip(audio_16k, -1, 1) * 32767).astype("<i2").tobytes())
+        return tampon.getvalue()
+
+    def transcrire(self, audio_16k: np.ndarray, contexte: str = "") -> str:
         indice = f"{reglages.whisper_vocabulaire} {contexte}".strip()
         texte = self.client.audio.transcriptions.create(
-            file=("parole.wav", tampon.getvalue(), "audio/wav"), model=reglages.groq_modele_stt,
+            file=("parole.wav", self._wav(audio_16k), "audio/wav"), model=reglages.groq_modele_stt,
             language="fr", prompt=indice[:800], response_format="text", temperature=0)
         texte = str(texte).strip()
         return "" if est_hallucination(texte) else texte
+
+    def transcrire_langue(self, audio_16k: np.ndarray, contexte: str = "") -> tuple[str, str | None]:
+        """Transcription avec détection de la langue (français, arabe / darija, anglais)."""
+        from ..langues import code_langue
+        reponse = self.client.audio.transcriptions.create(
+            file=("parole.wav", self._wav(audio_16k), "audio/wav"), model=reglages.groq_modele_stt,
+            response_format="verbose_json", temperature=0)
+        langue = code_langue(getattr(reponse, "language", None))
+        if langue is None:
+            # langue inattendue (souvent une erreur de détection) : on retente en français
+            return self.transcrire(audio_16k, contexte), "fr"
+        texte = str(reponse.text).strip()
+        return ("" if est_hallucination(texte) else texte), langue
 
 
 class _LLMCompatibleOpenAI:

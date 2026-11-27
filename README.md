@@ -1,7 +1,8 @@
 # Assistante IA téléphonique — plateforme SaaS multi-clients
 
-> Une assistante vocale qui **décroche le téléphone, comprend, répond, prend les rendez-vous et rappelle les clients**,
-> comme une vraie secrétaire. Chaque entreprise cliente a la sienne. 100 % avec des services gratuits.
+> Une assistante vocale qui **décroche le téléphone, comprend, répond, prend les rendez-vous, confirme les commandes
+> et rappelle les clients**, comme une vraie secrétaire. Elle parle **français, darija et anglais**.
+> Chaque entreprise cliente a la sienne. 100 % avec des services gratuits.
 
 ![Tests](https://github.com/Laraki-Yacout/assistante-ia-telephonique/actions/workflows/tests.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
@@ -14,6 +15,10 @@
 
 | | |
 |---|---|
+| 🇲🇦 **Darija, français, anglais** | Elle détecte la langue à chaque phrase, répond dans la même et prend une voix marocaine pour la darija. |
+| 📦 **Confirme les commandes e-commerce** | Paiement à la livraison : elle appelle chaque client avant l'envoi. Résultat noté (confirmée, modifiée, annulée et pourquoi) : moins de colis refusés. |
+| 🌐 **Apprend du site web** | On donne l'adresse du site : elle lit les pages utiles (tarifs, services, contact) et s'en sert pour répondre. |
+| 💰 **Valeur générée en dirhams** | Appels pris pendant la fermeture, heures économisées, chiffre d'affaires obtenu, colis refusés évités. |
 | 📞 **Reçoit et passe des appels** | Pour chaque client, l'admin choisit : l'IA répond, l'IA appelle une liste de contacts, ou les deux. |
 | 🗣️ **Conversation naturelle** | Réponse en moins d'une seconde, voix neuronale, on peut lui couper la parole, elle relance si on ne dit rien et fait répéter si elle a mal entendu. |
 | 📅 **Prend les rendez-vous** | Ne propose que des créneaux libres (horaires + Google Agenda), réserve, confirme, puis **rappelle le client la veille** pour confirmer, déplacer ou annuler. |
@@ -22,14 +27,20 @@
 | 🔔 **Notifications** | Résumé de chaque appel par e-mail et sur Telegram. |
 | 📊 **Statistiques** | Chaque appel est classé automatiquement (motif, humeur, résultat) : heures de pointe, taux de rendez-vous, satisfaction, export CSV. |
 | 🌐 **Démo dans le navigateur** | N'importe qui peut appeler les assistantes avec son micro, sans téléphone. |
+| 👀 **Suivi en direct** | Les appels en cours apparaissent en direct, avec la conversation qui s'écrit. |
+| ✨ **Prête en 2 minutes** | Modèles de scénarios par métier, installation et lancement en un double-clic. |
+
+Pourquoi ces choix : voir l'[étude de marché](docs/ETUDE_DE_MARCHE.md).
 
 ## Captures
 
-| Statistiques | Rendez-vous |
+| Statistiques et valeur générée | Boutique : confirmation des commandes |
 |---|---|
-| ![Statistiques](docs/captures/statistiques.png) | ![Rendez-vous](docs/captures/rendezvous.png) |
-| **Base de connaissances** | **Appels et résumés** |
-| ![Connaissances](docs/captures/connaissances.png) | ![Appels](docs/captures/appels.png) |
+| ![Statistiques](docs/captures/statistiques.png) | ![Boutique](docs/captures/boutique.png) |
+| **Appel en darija** | **Commandes à confirmer** |
+| ![Appels](docs/captures/appels.png) | ![Contacts](docs/captures/contacts.png) |
+| **Base de connaissances** | **Rendez-vous** |
+| ![Connaissances](docs/captures/connaissances.png) | ![Rendez-vous](docs/captures/rendezvous.png) |
 
 ## Architecture
 
@@ -44,10 +55,10 @@ flowchart LR
     subgraph API [Plateforme FastAPI]
         direction TB
         S[Session d'appel<br/>détection de parole, interruption]
-        S --> STT[Oreilles<br/>Groq Whisper]
+        S --> STT[Oreilles<br/>Groq Whisper<br/>détection de la langue]
         S --> LLM[Cerveau<br/>Llama 3.3 70B + Mistral en secours]
         S --> TTS[Voix<br/>voix neuronales Edge]
-        S --> RAG[Base de connaissances<br/>BM25]
+        S --> RAG[Base de connaissances<br/>BM25 + lecture du site web]
         S --> AG[Agenda<br/>créneaux, réservations]
         P[Planificateur<br/>appels sortants, rappels la veille]
     end
@@ -77,9 +88,14 @@ voir [docs/PROMPTS.md](docs/PROMPTS.md).
 - **Données** : SQLite / PostgreSQL, recherche BM25 maison, statistiques et exports CSV
 - **Intégrations** : Google Agenda (compte de service), SMTP, bot Telegram
 - **Front** : HTML/JS sans framework, AudioWorklet (micro 16 kHz), graphiques SVG
-- **Qualité** : 19 tests automatiques (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
+- **Qualité** : 22 tests automatiques (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
 
 ## Essayer en 2 minutes
+
+**Sous Windows :** double-clique sur `installer.bat` (une seule fois), puis sur `lancer.bat`.
+Le navigateur s'ouvre tout seul. `mettre_en_ligne.bat` donne un lien public gratuit pour montrer la démo.
+
+**Ou en ligne de commande :**
 
 ```bash
 git clone https://github.com/Laraki-Yacout/assistante-ia-telephonique.git
@@ -93,7 +109,8 @@ uvicorn app.main:app --port 8000
 ```
 
 - Démo publique : http://localhost:8000/demo.html
-- Tableau de bord : http://localhost:8000, compte `cabinet@demo.ma`, mot de passe `demo1234`
+- Tableau de bord : http://localhost:8000, mot de passe `demo1234` pour tous les comptes de démo :
+  `cabinet@demo.ma` (cabinet dentaire), `boutique@demo.ma` (e-commerce), `restaurant@demo.ma`, `agence@demo.ma`
 
 Installation complète (Asterisk, Google Agenda, Telegram, mise en ligne) : [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -106,6 +123,8 @@ backend/app/
 ├── agenda/          créneaux libres, réservations, rappels, Google Agenda
 ├── routes/          API : auth, admin, client, statistiques, paramètres, Asterisk
 ├── conversation.py  prompt système, codes d'action, découpage en phrases, analyse des appels
+├── langues.py       darija / français / anglais : détection, voix, phrases toutes faites
+├── site_web.py      lecture du site web de l'entreprise
 ├── connaissances.py base de connaissances (BM25 + synonymes)
 └── notifications.py e-mail et Telegram
 backend/dashboard/   tableau de bord, page de démo, module d'appel navigateur

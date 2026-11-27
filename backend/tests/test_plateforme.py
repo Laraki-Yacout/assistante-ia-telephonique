@@ -429,11 +429,14 @@ def test_cerveau_de_secours():
 
 def test_donnees_de_demo(api):
     from app.demo import creer_donnees_demo
-    assert len(creer_donnees_demo()) == 3
+    assert len(creer_donnees_demo()) == 4
     assert creer_donnees_demo() == []                    # rien en double
-    assert len(creer_donnees_demo(reinitialiser=True)) == 3
+    assert len(creer_donnees_demo(reinitialiser=True)) == 4
     noms = [c["nom"] for c in api.get("/api/demo/clients").json()]
-    assert {"Cabinet Dentaire Atlas", "Agence Immobilière Riad", "Restaurant Le Jardin"} <= set(noms)
+    assert {"Cabinet Dentaire Atlas", "Agence Immobilière Riad", "Restaurant Le Jardin", "Zinat Store"} <= set(noms)
+    boutique = entete(connecter(api, "boutique@demo.ma", "demo1234"))
+    s = api.get("/api/moi/statistiques/detail?jours=30", headers=boutique).json()
+    assert s["issues"]["confirmee"] > s["issues"]["annulee"] > 0 and s["langues"]["ar"] > 0
     token = connecter(api, "agence@demo.ma", "demo1234")
     assert len(api.get("/api/moi/contacts", headers=entete(token)).json()) == 6
     appels = api.get("/api/moi/appels", headers=entete(token)).json()
@@ -967,3 +970,110 @@ def test_analyse_et_statistiques(api):
     r = api.get("/api/moi/export/rendez-vous.csv", headers=h)
     assert "Salma Bennani" in r.text
     assert api.get("/api/moi/export/appels.csv").status_code == 401
+
+
+# ------------------------------------------------------------ multilingue, site web, contacts
+def test_multilingue_darija(api):
+    import json
+
+    class STTDarija:
+        def transcrire(self, audio, contexte=""):
+            raise AssertionError("en mode multilingue, la langue doit être détectée")
+
+        def transcrire_langue(self, audio, contexte=""):
+            return "السلام عليكم، بغيت ناخد موعد", "ar"
+
+    class LLMDarija(FauxLLM):
+        reponse = "واخا، كتبت ليك الموعد. بسلامة! [FIN]"
+
+    cid = _client_web(api, "darija@test.ma", multilingue=True, voix="fr-FR-DeniseNeural")
+    anciens = (fabrique._cache["stt"], fabrique._cache["llm"])
+    FauxTTS.voix_utilisees.clear()
+    fabrique.definir(stt_=STTDarija(), llm_=LLMDarija())
+    try:
+        with api.websocket_connect(f"/ws/appel?client_id={cid}") as ws:
+            ev = _evenements_jusqua_fin(ws, envoyer=_parole_16k(1.0, 0.3) + _parole_16k(1.0, 0))
+    finally:
+        fabrique.definir(stt_=anciens[0], llm_=anciens[1])
+    assert FauxTTS.voix_utilisees[0] == "fr-FR-DeniseNeural"          # accueil en français
+    assert "ar-MA-MounaNeural" in FauxTTS.voix_utilisees              # réponse en darija, voix marocaine
+    assert any(e["type"] == "note" and "darija" in e["texte"] for e in ev)
+    with SessionLocale() as db:
+        assert db.query(Appel).filter_by(client_id=cid).one().langue == "ar"
+
+    from app.langues import langue_du_texte, voix_pour
+    from app.conversation import en_phrases, prompt_systeme, Contexte
+    assert langue_du_texte("واخا، غادي نشوف") == "ar" and langue_du_texte("Bonjour Karim") == "fr"
+    assert voix_pour("ar", "fr-FR-HenriNeural") == "ar-MA-JamalNeural"
+    assert voix_pour("en", "fr-FR-VivienneMultilingualNeural") == "fr-FR-VivienneMultilingualNeural"
+    assert voix_pour("fr", "fr-FR-HenriNeural") == "fr-FR-HenriNeural"
+    assert "darija" in prompt_systeme("x", Contexte(multilingue=True)) and "darija" not in prompt_systeme("x")
+
+    async def morceaux():
+        yield "واش مزيان؟ إيه."
+    import asyncio
+
+    async def lire():
+        return [p async for p in en_phrases(morceaux())]
+    assert asyncio.run(lire()) == ["واش مزيان؟", "إيه."]
+
+
+def test_apprendre_du_site_web(api, monkeypatch):
+    from app import site_web
+    page, liens = site_web.lire_html(
+        "<title>Tarifs</title><nav><a href='/contact'>Contact</a></nav><script>x()</script>"
+        "<p>Détartrage : 400 DH</p><p>Détartrage : 400 DH</p><footer>©</footer>", "https://exemple.ma/tarifs")
+    assert page.titre == "Tarifs" and page.texte == "Détartrage : 400 DH" and liens == ["https://exemple.ma/contact"]
+    for interdite in ("http://127.0.0.1:8000", "localhost", "http://10.0.0.5/admin"):
+        with pytest.raises(ValueError):
+            site_web.verifier_url(interdite)
+
+    appels = []
+
+    def faux_explorer(url):
+        appels.append(url)
+        return [site_web.Page("https://garage.ma/", "Garage Atlas", "Réparation et entretien de toutes marques."),
+                site_web.Page("https://garage.ma/tarifs", "Nos tarifs", "Vidange complète : 450 dirhams, pièces comprises.")]
+    monkeypatch.setattr(site_web, "explorer", faux_explorer)
+    h = entete(connecter(api, *_compte_client(api, "garage@test.ma")))
+    r = api.post("/api/moi/connaissances/importer-site", headers=h, json={"url": "garage.ma"})
+    assert r.status_code == 201 and [f["titre"] for f in r.json()] == ["Garage Atlas", "Nos tarifs"]
+    api.post("/api/moi/connaissances/importer-site", headers=h, json={"url": "garage.ma"})   # relancé : pas de doublon
+    fiches = api.get("/api/moi/connaissances", headers=h).json()
+    assert len(fiches) == 2 and all(f["source"] == "site" for f in fiches)
+    trouve = api.post("/api/moi/connaissances/chercher", headers=h, json={"question": "combien coûte une vidange ?"}).json()
+    assert "450 dirhams" in trouve[0]["passage"]
+
+    monkeypatch.setattr(site_web, "explorer", lambda url: [])
+    assert api.post("/api/moi/connaissances/importer-site", headers=h, json={"url": "vide.ma"}).status_code == 400
+
+
+def _compte_client(api, email, mode="les_deux"):
+    admin = connecter(api, "admin@test.ma", "admin-test")
+    api.post("/api/admin/clients", headers=entete(admin), json={
+        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9", "mode": mode})
+    return email, "secret9"
+
+
+def test_contacts_avec_informations_et_resultat(api):
+    from app.conversation import lire_issue
+    assert lire_issue("ISSUE: Confirmée") == ("confirmee", "")
+    assert lire_issue("ISSUE: modifiée | livraison samedi") == ("modifiee", "livraison samedi")
+    assert lire_issue("ISSUE: n'importe quoi") is None and lire_issue("FIN") is None
+
+    h = entete(connecter(api, *_compte_client(api, "shop@test.ma")))
+    r = api.post("/api/moi/contacts", headers=h, json=[
+        {"nom": "Hiba", "numero": "0612345678", "details": "Commande 7 : caftan, 890 DH"}])
+    assert r.status_code == 201 and r.json()[0]["details"] == "Commande 7 : caftan, 890 DH"
+    assert r.json()[0]["issue"] is None
+
+    # dans le testeur, le code de résultat est expliqué au client
+    class LLMIssue(FauxLLM):
+        reponse = "Parfait, votre commande est confirmée. Bonne journée ! [ISSUE: confirmee] [FIN]"
+    ancien = fabrique._cache["llm"]
+    fabrique.definir(llm_=LLMIssue())
+    try:
+        t = api.post("/api/moi/tester", headers=h, json={"type": "sortant", "message": "Oui je confirme", "historique": []}).json()
+    finally:
+        fabrique.definir(llm_=ancien)
+    assert t["fin"] and "confirmee" in t["action"] and "[" not in t["reponse"]

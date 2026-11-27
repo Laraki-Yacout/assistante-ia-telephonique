@@ -75,6 +75,8 @@ class Client(Base):
     nom_assistante: Mapped[str] = mapped_column(String(60), default="Sara", server_default="Sara")
     # Numéro d'un humain de l'équipe : l'IA peut lui transférer l'appel (vide = pas de transfert)
     numero_transfert: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # l'assistante comprend et répond aussi en arabe / darija et en anglais
+    multilingue: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Notifications après chaque appel
     notif_actif: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     notif_email: Mapped[str] = mapped_column(String(200), default="", server_default="")
@@ -133,6 +135,9 @@ class Contact(Base):
     # Appel programmé (ex. rappel de rendez-vous la veille) : pas avant cette date
     planifie_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     details: Mapped[str] = mapped_column(Text, default="", server_default="")   # infos données à l'IA
+    # issue de l'appel sortant, donnée par l'IA : confirmee, annulee, modifiee, rappeler, pas_interesse, interesse
+    issue: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    issue_detail: Mapped[str] = mapped_column(Text, default="", server_default="")
     rendez_vous_id: Mapped[int | None] = mapped_column(ForeignKey("rendez_vous.id", ondelete="SET NULL"),
                                                       nullable=True)   # rappel lié à ce rendez-vous
 
@@ -203,6 +208,7 @@ class Appel(Base):
     duree_secondes: Mapped[int] = mapped_column(Integer, default=0)
     resume: Mapped[str | None] = mapped_column(Text, nullable=True)
     transfert_vers: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    langue: Mapped[str | None] = mapped_column(String(5), nullable=True)
     # analyse de l'appel (statistiques)
     motif: Mapped[str | None] = mapped_column(String(60), nullable=True)
     sentiment: Mapped[str | None] = mapped_column(String(20), nullable=True)   # positif / neutre / negatif

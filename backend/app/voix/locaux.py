@@ -26,6 +26,16 @@ class WhisperSTT:
         texte = " ".join(s.text.strip() for s in segments).strip()
         return "" if est_hallucination(texte) else texte
 
+    def transcrire_langue(self, audio_16k: np.ndarray, contexte: str = "") -> tuple[str, str | None]:
+        from ..langues import code_langue
+        segments, info = self.modele.transcribe(audio_16k, beam_size=reglages.whisper_precision, vad_filter=True,
+                                                condition_on_previous_text=False)
+        langue = code_langue(info.language)
+        if langue is None:
+            return self.transcrire(audio_16k, contexte), "fr"
+        texte = " ".join(s.text.strip() for s in segments).strip()
+        return ("" if est_hallucination(texte) else texte), langue
+
 
 class OllamaLLM:
     def __init__(self):

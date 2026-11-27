@@ -1,4 +1,4 @@
-"""Données de démonstration : 3 entreprises clientes prêtes à l'emploi, avec des appels et des contacts.
+"""Données de démonstration : 4 entreprises clientes prêtes à l'emploi, avec des appels et des contacts.
 
     cd backend
     python -m app.demo                  crée les données (sans toucher à tes autres clients)
@@ -24,7 +24,7 @@ MOT_DE_PASSE = "demo1234"
 
 CABINET = dict(
     nom="Cabinet Dentaire Atlas", email="cabinet@demo.ma", numero_telephone="212522000100", mode=LES_DEUX,
-    voix="fr-FR-DeniseNeural", nom_assistante="Sara", numero_transfert="0522334455", agenda_actif=True, rdv_duree=30, jours_ouverts="1,2,3,4,5,6",
+    voix="fr-FR-DeniseNeural", nom_assistante="Sara", numero_transfert="0522334455", multilingue=True, agenda_actif=True, rdv_duree=30, jours_ouverts="1,2,3,4,5,6",
     plages_horaires="09:00-13:00,15:00-19:00", rappel_veille=True,
     vocabulaire="Docteur Bennani, Docteure Alaoui, Maarif, détartrage, blanchiment, orthodontie, implant, carie",
     premiere_phrase="Cabinet dentaire Atlas, bonjour ! Ici Sara, comment puis-je vous aider ?",
@@ -95,7 +95,7 @@ Comprendre son projet et lui proposer une visite.
 
 RESTAURANT = dict(
     nom="Restaurant Le Jardin", email="restaurant@demo.ma", numero_telephone="212522000300", mode=RECEPTION,
-    voix="fr-FR-DeniseNeural", nom_assistante="Nadia", vocabulaire="tajine, pastilla, couscous, terrasse, anniversaire, végétarien",
+    voix="fr-FR-DeniseNeural", nom_assistante="Nadia", multilingue=True, vocabulaire="tajine, pastilla, couscous, terrasse, anniversaire, végétarien",
     premiere_phrase="Restaurant Le Jardin, bonjour ! Vous souhaitez réserver une table ?",
     scenario="""Tu es Nadia, à l'accueil téléphonique du Restaurant Le Jardin, à Marrakech (Guéliz).
 Tu parles en français avec un ton souriant et accueillant.
@@ -114,8 +114,48 @@ Tu parles en français avec un ton souriant et accueillant.
 - Groupes de plus de 10 personnes : un acompte est demandé, prends un message pour le gérant.""",
 )
 
+BOUTIQUE = dict(
+    nom="Zinat Store", email="boutique@demo.ma", numero_telephone="212522000400", mode=LES_DEUX,
+    voix="fr-FR-VivienneMultilingualNeural", nom_assistante="Salma", multilingue=True, campagne_active=False,
+    vocabulaire="Zinat, sac, cuir, camel, caftan, djellaba, Amana, livraison, Maarif, Hay Riad",
+    premiere_phrase="Zinat Store, bonjour ! Ici Salma. Je vous écoute, en français ou en darija.",
+    scenario="""Tu es Salma, du service client de Zinat Store, boutique en ligne marocaine (sacs, caftans, accessoires).
+Tu aides les clients qui appellent : suivi de commande, livraison, échanges, questions sur les produits.
+
+=== DÉROULEMENT ===
+1. Demande le numéro de commande ou le nom.
+2. Réponds avec les informations ci-dessous et la base de connaissances.
+3. Pour un échange ou un problème avec un colis, prends un message précis : l'équipe rappelle dans la journée.
+
+=== INFORMATIONS ===
+- Livraison partout au Maroc en 24 à 72 heures, paiement à la livraison. Gratuite dès 500 dirhams, sinon 35 dirhams.
+- Échange possible sous 7 jours, article non porté avec étiquette.""",
+    premiere_phrase_sortante="السلام عليكم، معاك سلمى من Zinat Store. واش أنا مع {nom}؟",
+    scenario_sortant="""Tu appelles un client qui a passé une commande sur Zinat Store, payable à la livraison.
+Les détails de la commande sont dans les informations du contact. Si tu n'en as pas (démonstration),
+utilise : commande numéro 1042, un sac en cuir couleur camel, 349 dirhams, livraison à Casablanca.
+Commence en darija (beaucoup de clients la préfèrent) puis suis la langue du client.
+
+=== ÉTAPES ===
+1. Vérifie que tu parles à la bonne personne.
+2. Rappelle le produit et le prix total.
+3. Confirme l'adresse et la ville, et demande le meilleur moment pour la livraison.
+4. Si le client confirme : remercie-le, dis que le livreur l'appellera avant de passer, et écris [ISSUE: confirmee].
+5. S'il veut changer quelque chose (adresse, couleur, date) : note-le et écris [ISSUE: modifiee | le changement].
+6. S'il annule : demande poliment pourquoi, sans insister, et écris [ISSUE: annulee | la raison].
+7. S'il n'est pas disponible : demande quand rappeler et écris [ISSUE: rappeler | le moment].""",
+)
 
 FAQ = {
+    "boutique@demo.ma": [
+        ("Livraison et délais", "Livraison partout au Maroc avec Amana et nos livreurs : 24 heures à Casablanca et Rabat, "
+         "48 à 72 heures ailleurs. Le livreur appelle avant de passer. Gratuite dès 500 dirhams d'achat, sinon 35 dirhams."),
+        ("Paiement", "Paiement à la livraison en espèces. Le client peut ouvrir le colis et vérifier l'article avant de payer."),
+        ("Échanges et retours", "Échange sous 7 jours si l'article n'a pas été porté et a encore son étiquette. "
+         "Le remboursement se fait sous forme d'avoir. Les frais de retour sont offerts si l'article est défectueux."),
+        ("Sacs en cuir", "Nos sacs sont en cuir de vachette tanné à Fès. Couleurs : camel, noir, bordeaux. "
+         "Le grand modèle mesure 35 sur 28 centimètres."),
+    ],
     "cabinet@demo.ma": [
         ("Parking et accès", "Un parking payant se trouve rue Ibnou Mounir, à 50 mètres du cabinet. Le tramway T1 s'arrête "
          "à la station Maarif, à 5 minutes à pied. Le cabinet est au 2e étage, avec ascenseur."),
@@ -161,12 +201,13 @@ QUESTIONS_OUVERTES = {
 
 
 def _appel(db, client, jours, minutes, direction, numero, echanges, resume, contact=None,
-           motif=None, sentiment="positif", resultat="information"):
+           motif=None, sentiment="positif", resultat="information", langue=None):
     debut = maintenant() - timedelta(days=jours, minutes=minutes)
     appel = Appel(uuid=str(uuid.uuid4()), client_id=client.id, direction=direction, numero_appelant=numero,
                   statut="termine", debut=debut, fin=debut + timedelta(seconds=40 * len(echanges)),
                   duree_secondes=25 * len(echanges) + random.randint(5, 30), resume=resume,
-                  contact_id=contact.id if contact else None, motif=motif, sentiment=sentiment, resultat=resultat)
+                  contact_id=contact.id if contact else None, motif=motif, sentiment=sentiment, resultat=resultat,
+                  langue=langue or ("ar" if any("\u0600" <= ch <= "\u06ff" for _, t in echanges for ch in t) else "fr"))
     db.add(appel)
     db.flush()
     for i, (role, texte) in enumerate(echanges):
@@ -175,7 +216,7 @@ def _appel(db, client, jours, minutes, direction, numero, echanges, resume, cont
 
 # Historique fictif pour que l'onglet Statistiques ait de la matière : (motif, poids, résultat, résumé)
 PROFILS = {
-    "cabinet@demo.ma": {"par_jour": (3, 8), "sortants": 0.25, "motifs": [
+    "cabinet@demo.ma": {"par_jour": (3, 8), "sortants": 0.25, "langues": [70, 25, 5], "motifs": [
         ("prise de rendez-vous", 34, "rdv_pris", "{n} a pris rendez-vous pour un contrôle."),
         ("urgence dentaire", 14, "rdv_pris", "{n} a une douleur : rendez-vous d'urgence pris."),
         ("tarifs", 16, "information", "{n} a demandé les tarifs, informations données."),
@@ -192,18 +233,25 @@ PROFILS = {
     ], "sortant": [("qualification de prospect", 3, "information", "{n} a été qualifié : budget et besoin notés."),
                    ("visite", 2, "rdv_pris", "{n} a accepté une visite."),
                    ("pas intéressé", 2, "sans_suite", "{n} n'est plus intéressé.")]},
-    "restaurant@demo.ma": {"par_jour": (2, 7), "sortants": 0, "motifs": [
+    "restaurant@demo.ma": {"par_jour": (2, 7), "sortants": 0, "langues": [60, 25, 15], "motifs": [
         ("réservation", 30, "rdv_pris", "Réservation au nom de {n}."),
         ("menu et allergies", 8, "information", "{n} a posé des questions sur le menu."),
         ("horaires", 6, "information", "{n} voulait les horaires."),
         ("événement privé", 3, "message_pris", "{n} veut privatiser la salle : message pris."),
     ]},
 }
+PROFILS["boutique@demo.ma"] = {"par_jour": (1, 3), "sortants": 0, "langues": [40, 55, 5], "motifs": [
+    ("suivi de commande", 12, "information", "{n} voulait savoir où en est sa commande."),
+    ("livraison", 8, "information", "{n} a demandé les délais de livraison pour sa ville."),
+    ("échange", 5, "message_pris", "{n} veut échanger un article : message pris pour l'équipe."),
+    ("disponibilité produit", 5, "information", "{n} a demandé si le caftan existe en taille M."),
+]}
+
 PRENOMS = ["Amine", "Salma", "Yassine", "Imane", "Hamza", "Sara", "Mehdi", "Kenza", "Omar", "Ghita", "Anas", "Hiba",
            "Reda", "Nour", "Ilyas", "Meryem", "Adam", "Aya", "Zakaria", "Lina"]
 NOMS = ["Alaoui", "Bennani", "Chraibi", "El Amrani", "Fassi", "Idrissi", "Kettani", "Lahlou", "Mansouri", "Naciri",
         "Ouazzani", "Rami", "Saidi", "Tazi", "Zniber"]
-HEURES_POINTE = [9, 9, 10, 10, 10, 11, 11, 12, 14, 15, 15, 16, 16, 17, 17, 18]
+HEURES_POINTE = [9, 9, 10, 10, 10, 11, 11, 12, 14, 15, 15, 16, 16, 17, 17, 18, 8, 13, 19, 20, 21]
 
 
 def _historique(db, client, profil):
@@ -228,8 +276,72 @@ def _historique(db, client, profil):
                           numero_appelant=numero, statut="termine", debut=debut.astimezone(timezone.utc),
                           fin=(debut + timedelta(seconds=duree)).astimezone(timezone.utc), duree_secondes=duree,
                           resume=modele.format(n=nom), motif=motif, sentiment=sentiment, resultat=resultat,
+                          langue=random.choices(["fr", "ar", "en"], weights=profil.get("langues", [1, 0, 0]))[0],
                           transfert_vers=client.numero_transfert if resultat == "transfere" else None)
             db.add(appel)
+
+
+PRODUITS = [("sac en cuir camel", 349), ("caftan brodé vert émeraude", 890), ("babouches en cuir", 180),
+            ("djellaba en lin", 520), ("pochette bordeaux", 199), ("foulard en soie", 150)]
+VILLES = ["Casablanca", "Rabat", "Marrakech", "Fès", "Tanger", "Agadir", "Kénitra", "Meknès"]
+ISSUES_COD = [("confirmee", 62, ""), ("annulee", 14, "a trouvé moins cher"), ("annulee", 6, "commande passée par erreur"),
+              ("modifiee", 10, "livraison samedi matin"), ("modifiee", 5, "changement de couleur : noir"),
+              ("rappeler", 8, "rappeler après 18 heures")]
+
+
+def _commandes(db, client):
+    """Boutique en ligne : l'IA appelle chaque client pour confirmer sa commande avant l'envoi du colis."""
+    tz = fuseau()
+    numero_commande = 980
+    for jours in range(30, 0, -1):
+        for _ in range(random.randint(2, 6)):
+            numero_commande += 1
+            produit, prix = random.choice(PRODUITS)
+            nom = f"{random.choice(PRENOMS)} {random.choice(NOMS)}"
+            ville = random.choice(VILLES)
+            issue, _, detail = random.choices(ISSUES_COD, weights=[i[1] for i in ISSUES_COD])[0]
+            moment = (maintenant().astimezone(tz) - timedelta(days=jours)).replace(
+                hour=random.choice([10, 11, 12, 15, 16, 17, 18]), minute=random.randint(0, 59))
+            numero = "06" + "".join(random.choices("0123456789", k=8))
+            contact = Contact(client_id=client.id, nom=nom, numero=numero, statut="termine", tentatives=1,
+                              dernier_essai=moment.astimezone(timezone.utc), issue=issue, issue_detail=detail,
+                              details=f"Commande {numero_commande} : {produit}, {prix} DH, livraison à {ville}.")
+            db.add(contact)
+            db.flush()
+            duree = random.randint(40, 150)
+            db.add(Appel(uuid=str(uuid.uuid4()), client_id=client.id, direction="sortant", numero_appelant=numero,
+                         statut="termine", debut=moment.astimezone(timezone.utc),
+                         fin=(moment + timedelta(seconds=duree)).astimezone(timezone.utc), duree_secondes=duree,
+                         contact_id=contact.id, motif="confirmation de commande",
+                         langue=random.choices(["ar", "fr"], weights=[65, 35])[0],
+                         sentiment="neutre" if issue == "annulee" else random.choice(["positif", "positif", "neutre"]),
+                         resultat="annulation" if issue == "annulee" else "message_pris" if issue == "rappeler" else "information",
+                         resume=f"{nom} : commande {numero_commande} ({produit}, {prix} DH) "
+                                + {"confirmee": "confirmée.", "annulee": f"annulée ({detail}).",
+                                   "modifiee": f"confirmée avec un changement : {detail}.",
+                                   "rappeler": f"client occupé, {detail}."}[issue]))
+    # les commandes du jour, pas encore appelées
+    for i, (nom, numero) in enumerate([("Hiba Tazi", "0661234500"), ("Anas Kettani", "0662345611"),
+                                       ("Meryem Saidi", "0663456722"), ("Reda Lahlou", "0664567833")]):
+        produit, prix = PRODUITS[i]
+        numero_commande += 1
+        db.add(Contact(client_id=client.id, nom=nom, numero=numero,
+                       details=f"Commande {numero_commande} : {produit}, {prix} DH, livraison à {VILLES[i]}."))
+    # un appel réel en darija, avec sa transcription
+    contact = Contact(client_id=client.id, nom="Yassine Alaoui", numero="0665550042", statut="termine", tentatives=1,
+                      dernier_essai=maintenant() - timedelta(minutes=50), issue="modifiee",
+                      issue_detail="livraison demain après 17 heures",
+                      details="Commande 1042 : sac en cuir camel, 349 DH, livraison à Casablanca, Maarif.")
+    db.add(contact)
+    db.flush()
+    _appel(db, client, 0, 50, "sortant", "0665550042", [
+        ("ia", "السلام عليكم، معاك سلمى من Zinat Store. واش أنا مع ياسين العلوي؟"),
+        ("appelant", "إيه أنا هو، مرحبا."),
+        ("ia", "مرحبا بيك! كنعيط ليك على الكوموند ديالك: صاك ديال الجلد لون كاميل، بثلاثمية وتسعة وأربعين درهم. واش كتأكدها؟"),
+        ("appelant", "إيه أكيد، ولكن واش يقدر يجي غدا من بعد الخمسة؟"),
+        ("ia", "واخا، غادي نكتب للموزع يجيك غدا من بعد الخمسة، فالمعاريف. والموزع غادي يعيط ليك قبل ما يوصل. شكرا بزاف، نهارك مبروك!"),
+    ], "Yassine Alaoui confirme la commande 1042 (sac cuir camel, 349 DH). Livraison demandée demain après 17h à Maarif.",
+        contact, motif="confirmation de commande", resultat="information")
 
 
 def _creer_client(db, donnees):
@@ -244,7 +356,7 @@ def creer_donnees_demo(reinitialiser: bool = False) -> list[str]:
     random.seed(7)
     crees = []
     with SessionLocale() as db:
-        for donnees in (CABINET, AGENCE, RESTAURANT):
+        for donnees in (CABINET, AGENCE, RESTAURANT, BOUTIQUE):
             existant = db.scalar(select(Client).where(Client.email == donnees["email"]))
             if existant and not reinitialiser:
                 continue
@@ -290,6 +402,16 @@ def creer_donnees_demo(reinitialiser: bool = False) -> list[str]:
                     ("ia", "C'est noté pour jeudi à dix heures. Merci et bonne journée !"),
                 ], "Salma Bennani ne peut pas venir demain : rendez-vous déplacé à jeudi 10h avec le Dr Bennani.",
                     motif="rappel de rendez-vous", resultat="rdv_pris")
+                _appel(db, client, 0, 140, "entrant", "0677889900", [
+                    ("ia", CABINET["premiere_phrase"]),
+                    ("appelant", "السلام عليكم، بغيت نعرف واش كاين شي بلاصة ديال الباركينغ قريبة ليكم؟"),
+                    ("ia", "وعليكم السلام! إيه، كاين باركينغ فزنقة ابن منير، خمسين متر من العيادة. والترامواي كيوقف فمحطة المعاريف."),
+                    ("appelant", "مزيان، وبغيت ناخد موعد ديال الدّيتارتراج."),
+                    ("ia", "واخا. عندي غدا مع العشرة ديال الصباح، ولا الخميس مع الثلاثة ديال العشية. شنو اللي مناسب ليك؟"),
+                    ("appelant", "غدا مع العشرة مزيان."),
+                    ("ia", "تمام، كتبت ليك الموعد غدا مع العشرة ديال الصباح، ديتارتراج. بسلامة!"),
+                ], "Appel en darija : la personne a demandé où se garer (parking rue Ibnou Mounir) et a pris rendez-vous "
+                   "demain à 10h pour un détartrage.", motif="prise de rendez-vous", resultat="rdv_pris")
                 # des rendez-vous dans les prochains jours, avec tous les cas de rappel
                 demain = (maintenant().astimezone(fuseau()) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
                 exemples = [
@@ -333,6 +455,8 @@ def creer_donnees_demo(reinitialiser: bool = False) -> list[str]:
                     db.add(c)
                     contacts.append(c)
                 db.flush()
+                contacts[0].issue, contacts[0].issue_detail = "interesse", "F3 à Gauthier, budget 2 M DH, visite samedi"
+                contacts[1].issue, contacts[1].issue_detail = "pas_interesse", "a déjà trouvé un appartement"
                 _appel(db, client, 0, 80, "sortant", "0661112233", [
                     ("ia", "Bonjour Omar Tazi, ici Inès de l'Agence Immobilière Riad. Vous nous avez laissé vos coordonnées sur notre site, vous avez une petite minute ?"),
                     ("appelant", "Oui bien sûr."),
@@ -353,6 +477,9 @@ def creer_donnees_demo(reinitialiser: bool = False) -> list[str]:
                     motif="pas intéressé", sentiment="neutre", resultat="sans_suite")
                 client.campagne_active = False
 
+            elif client.email == BOUTIQUE["email"]:
+                _commandes(db, client)
+
             else:
                 _appel(db, client, 0, 15, "entrant", "0670001122", [
                     ("ia", RESTAURANT["premiere_phrase"]),
@@ -366,7 +493,7 @@ def creer_donnees_demo(reinitialiser: bool = False) -> list[str]:
                     motif="réservation", resultat="rdv_pris")
         db.commit()
     from .connaissances import invalider
-    for donnees in (CABINET, AGENCE, RESTAURANT):
+    for donnees in (CABINET, AGENCE, RESTAURANT, BOUTIQUE):
         with SessionLocale() as db:
             c = db.scalar(select(Client).where(Client.email == donnees["email"]))
             if c is not None:

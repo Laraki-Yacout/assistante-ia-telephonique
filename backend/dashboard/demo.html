@@ -66,7 +66,8 @@
   .ligne-msg { margin:8px 0; display:flex; flex-direction:column; }
   .ligne-msg .qui { font-size:11px; color:var(--doux); margin:0 6px 3px; }
   .ligne-msg.vous { align-items:flex-end; }
-  .msg { max-width:84%; padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.45; }
+  .msg { unicode-bidi:plaintext; max-width:84%; padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.45; }
+  .langues { align-self:flex-start; width:fit-content; font-size:13px; color:#0f766e; background:#e0f5f3; display:inline-block; padding:4px 10px; border-radius:99px; margin:0 0 4px; }
   .ia .msg { background:#fff; border:1px solid var(--bord); border-bottom-left-radius:6px; }
   .vous .msg { background:var(--encre); color:#fff; border-bottom-right-radius:6px; }
   .points { display:inline-flex; gap:4px; padding:12px 14px; background:#fff; border:1px solid var(--bord); border-radius:18px; border-bottom-left-radius:6px; width:fit-content; }
@@ -168,13 +169,14 @@ async function charger() {
     const p = echapper(c.nom_assistante);
     const recoit = c.mode !== "appels", appelle = c.mode !== "reception";
     const texte = recoit && appelle
-      ? `Appelez ${p} comme si vous appeliez l'entreprise, ou laissez-la vous rappeler pour un rendez-vous.`
+      ? `Appelez ${p} comme si vous appeliez l'entreprise, ou laissez-la vous appeler comme si vous étiez un client.`
       : recoit ? `Appelez ${p} comme si vous appeliez l'entreprise : elle vous répond et s'occupe de tout.`
       : `${p} appelle elle-même les clients de l'entreprise. Laissez-la vous appeler, comme si vous étiez l'un d'eux.`;
     return `<div class="carte">
       <div class="personne"><div class="visage" id="v${c.id}"></div>
         <div><h2>${p}</h2><div class="role">Assistante · ${echapper(c.nom)}</div></div></div>
       <p>${texte}</p>
+      ${c.multilingue ? `<p class="langues">🌍 Parlez-lui en français, en darija ou en anglais</p>` : ""}
       <div class="boutons">
         ${recoit ? `<button class="principal" onclick="appeler(${c.id})">📞 Appeler ${p}</button>` : ""}
         ${appelle ? `<button class="${recoit ? "secondaire" : "principal"}" onclick="etreAppele(${c.id})">📲 Recevoir un appel</button>` : ""}

@@ -41,6 +41,7 @@ class ClientModif(BaseModel):
     demo_publique: bool | None = None
     nom_assistante: str | None = Field(default=None, max_length=60)
     numero_transfert: str | None = Field(default=None, max_length=30)
+    multilingue: bool | None = None
 
 
 class ClientSortie(BaseModel):
@@ -64,6 +65,7 @@ class ClientSortie(BaseModel):
     demo_publique: bool
     nom_assistante: str
     numero_transfert: str
+    multilingue: bool = False
 
 
 class ScenarioModif(BaseModel):
@@ -74,6 +76,7 @@ class ScenarioModif(BaseModel):
     vocabulaire: str | None = Field(default=None, max_length=2000)
     voix: str | None = Field(default=None, max_length=100)
     nom_assistante: str | None = Field(default=None, min_length=1, max_length=60)
+    multilingue: bool | None = None
 
 
 class CampagneModif(BaseModel):
@@ -85,6 +88,7 @@ class CampagneModif(BaseModel):
 class ContactCreation(BaseModel):
     nom: str = ""
     numero: str
+    details: str = Field(default="", max_length=2000)
 
 
 class ContactSortie(BaseModel):
@@ -97,6 +101,8 @@ class ContactSortie(BaseModel):
     dernier_essai: datetime | None
     planifie_le: datetime | None
     details: str
+    issue: str | None = None
+    issue_detail: str = ""
 
 
 class ClientDemo(BaseModel):
@@ -105,6 +111,7 @@ class ClientDemo(BaseModel):
     nom: str
     mode: str
     nom_assistante: str
+    multilingue: bool = False
 
 
 class Voix(BaseModel):
@@ -227,6 +234,7 @@ class AppelResume(BaseModel):
     duree_secondes: int
     resume: str | None
     transfert_vers: str | None = None
+    langue: str | None = None
     motif: str | None = None
     sentiment: str | None = None
     resultat: str | None = None

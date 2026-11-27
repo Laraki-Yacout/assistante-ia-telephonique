@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import AsyncIterator
 
 from .agenda.creneaux import date_orale, fuseau
+from .langues import REGLE_MULTILINGUE
 
 MOT_FIN = "[FIN]"
 
@@ -74,6 +75,7 @@ class Contexte:
     sortant: bool = False                 # True si c'est l'IA qui appelle
     numero_interlocuteur: str = ""
     transfert_possible: bool = False
+    multilingue: bool = False             # français + arabe / darija + anglais
 
 
 def prompt_systeme(scenario: str, contexte: "Contexte | None" = None) -> str:
@@ -83,7 +85,8 @@ def prompt_systeme(scenario: str, contexte: "Contexte | None" = None) -> str:
     numero = normaliser_numero(c.numero_interlocuteur) or ""
     lignes = [
         "# QUI TU ES",
-        f"- Tu es {c.nom_assistante}, l'assistante virtuelle de « {c.entreprise} ». Tu parles français.",
+        f"- Tu es {c.nom_assistante}, l'assistante virtuelle de « {c.entreprise} ». "
+        + ("Tu parles français, darija marocaine, arabe et anglais." if c.multilingue else "Tu parles français."),
         f"- Nous sommes {date_orale(maintenant_)}.",
         ("- C'est toi qui as appelé la personne." if c.sortant else "- La personne vient d'appeler l'entreprise."),
     ]
@@ -93,8 +96,16 @@ def prompt_systeme(scenario: str, contexte: "Contexte | None" = None) -> str:
         "possible. Propose-le si la personne le demande, en cas d'urgence, de plainte, ou si tu ne comprends pas "
         "après deux essais ; annonce-le en une phrase puis écris [TRANSFERT]." if c.transfert_possible else
         "impossible pour le moment. Si la personne veut parler à quelqu'un, propose de prendre un message."))
+    regles = REGLES_TELEPHONE
+    if c.sortant:
+        regles += ("- [ISSUE: mot | précision] = résultat de ton appel, à écrire une fois avant de dire au revoir. "
+                   "Mot parmi : confirmee, annulee, modifiee, rappeler, interesse, pas_interesse. "
+                   "Exemples : [ISSUE: confirmee], [ISSUE: modifiee | livraison samedi matin], "
+                   "[ISSUE: annulee | a trouvé moins cher].\n")
+    if c.multilingue:
+        regles += REGLE_MULTILINGUE
     return ("\n".join(lignes) + "\n\n# TON SCÉNARIO (instructions de l'entreprise)\n" + scenario.strip()
-            + "\n" + REGLES_TELEPHONE)
+            + "\n" + regles)
 
 
 def scenario_pour_contact(scenario_sortant: str, nom: str, numero: str, details: str = "") -> str:
@@ -178,12 +189,24 @@ async def en_phrases(morceaux: AsyncIterator[str]) -> AsyncIterator[str]:
     tampon = ""
     async for morceau in morceaux:
         tampon += morceau
-        while (m := re.search(r"[.!?…]\s", tampon)):
+        while (m := re.search(r"[.!?…؟]\s", tampon)):
             phrase, tampon = tampon[: m.end()].strip(), tampon[m.end():]
             if phrase:
                 yield phrase
     if tampon.strip():
         yield tampon.strip()
+
+
+ISSUES = ("confirmee", "annulee", "modifiee", "rappeler", "interesse", "pas_interesse")
+
+
+def lire_issue(action: str) -> tuple[str, str] | None:
+    """[ISSUE: confirmee | précision] -> ("confirmee", "précision")."""
+    if not action.strip().upper().startswith("ISSUE") or ":" not in action:
+        return None
+    mot, _, detail = action.split(":", 1)[1].partition("|")
+    mot = mot.strip().lower().replace("é", "e").replace(" ", "_").replace("-", "_")
+    return (mot, detail.strip()[:500]) if mot in ISSUES else None
 
 
 def nettoyer(phrase: str) -> str:
@@ -194,7 +217,8 @@ def nettoyer(phrase: str) -> str:
 RESULTATS = ("rdv_pris", "information", "message_pris", "transfere", "annulation", "sans_suite")
 
 CONSIGNE_ANALYSE = (
-    "Résume et analyse cet appel téléphonique pour le gérant de l'entreprise. Réponds UNIQUEMENT avec un objet JSON, sans texte "
+    "Résume et analyse cet appel téléphonique pour le gérant de l'entreprise. Écris toujours en français, "
+    "même si l'appel était en darija, en arabe ou en anglais. Réponds UNIQUEMENT avec un objet JSON, sans texte "
     "autour, de la forme :\n"
     '{"resume": "2 ou 3 phrases courtes : qui a appelé, pourquoi, ce qu\'il faut faire ensuite", '
     '"motif": "le motif de l\'appel en 1 à 3 mots, ex. prise de rendez-vous, tarifs, urgence, réclamation", '
