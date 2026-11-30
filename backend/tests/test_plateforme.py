@@ -434,6 +434,8 @@ def test_donnees_de_demo(api):
     assert len(creer_donnees_demo(reinitialiser=True)) == 4
     noms = [c["nom"] for c in api.get("/api/demo/clients").json()]
     assert {"Cabinet Dentaire Atlas", "Agence Immobilière Riad", "Restaurant Le Jardin", "Zinat Store"} <= set(noms)
+    secteurs = {c["nom"]: c["secteur"] for c in api.get("/api/demo/clients").json()}
+    assert secteurs["Cabinet Dentaire Atlas"] == "sante" and secteurs["Zinat Store"] == "ecommerce"
     boutique = entete(connecter(api, "boutique@demo.ma", "demo1234"))
     s = api.get("/api/moi/statistiques/detail?jours=30", headers=boutique).json()
     assert s["issues"]["confirmee"] > s["issues"]["annulee"] > 0 and s["langues"]["ar"] > 0

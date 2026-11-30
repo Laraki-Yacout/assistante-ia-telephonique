@@ -36,6 +36,30 @@
   button { font:inherit; font-size:14px; border:0; border-radius:12px; padding:11px 16px; cursor:pointer; font-weight:600; }
   .principal { background:var(--encre); color:#fff; } .principal:hover { background:#2c3a5c; }
   .secondaire { background:var(--peche); color:var(--accent); }
+  .filtres { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 8px; }
+  .filtres button { background:#fff; border:1px solid var(--bord); color:var(--doux); font-weight:550; padding:8px 14px; border-radius:999px; }
+  .filtres button.actif { background:var(--encre); border-color:var(--encre); color:#fff; }
+  .secteur { margin-top:26px; }
+  .secteur-titre { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+  .secteur-titre h3 { font-size:20px; margin:0; }
+  .secteur-titre span { color:var(--doux); font-size:14px; }
+  .secteur .grille { grid-template-columns:1fr; }
+  .carte.large { display:grid; grid-template-columns:230px 1fr; gap:22px; align-items:start; }
+  .carte.large .gauche { display:flex; flex-direction:column; gap:14px; }
+  .scenes { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; }
+  @media (max-width:760px) { .carte.large { grid-template-columns:1fr; } }
+  .scene .darija { direction:rtl; text-align:right; }
+  .scene .darija::before { content:""; }
+  .scene small { display:block; color:var(--doux); font-size:12px; margin-top:8px; }
+  .aide-role { background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; border-radius:12px; padding:10px 12px;
+               font-size:13px; line-height:1.45; margin-bottom:10px; }
+  .aide-role b { color:#7c2d12; }
+  .scene { background:#faf7f2; border:1px solid var(--bord); border-radius:14px; padding:12px 14px; font-size:14px; line-height:1.45; }
+  .scene b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); margin-bottom:4px; }
+  .scene .essais { display:flex; flex-direction:column; gap:5px; margin-top:8px; }
+  .scene .essais span { unicode-bidi:plaintext; background:#fff; border:1px solid var(--bord); border-radius:10px; padding:5px 9px;
+                        font-size:13.5px; color:var(--encre); }
+  .scene .essais span::before { content:"💬 "; }
   .vide { color:var(--doux); padding:30px; text-align:center; border:1px dashed var(--bord); border-radius:18px; }
   h3.titre { font-size:22px; margin:52px 0 16px; }
   .etapes { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
@@ -104,7 +128,8 @@
     <label><input type="checkbox" id="casque"> 🎧 J'ai un casque (vous pourrez lui couper la parole, comme à quelqu'un)</label>
   </div>
 
-  <div id="grille" class="grille"><div class="vide">Les assistantes arrivent…</div></div>
+  <div id="filtres" class="filtres"></div>
+  <div id="grille"><div class="vide">Les assistantes arrivent…</div></div>
 
   <h3 class="titre">Ce qui se passe pendant l'appel</h3>
   <section class="etapes">
@@ -163,27 +188,91 @@ async function charger() {
     const prenoms = clients.map((c) => c.nom_assistante);
     $("intro").textContent = `${prenoms.length > 1 ? prenoms.slice(0, -1).join(", ") + " et " + prenoms.at(-1) + " sont des assistantes"
       : prenoms[0] + " est une assistante"} IA. Elles décrochent, vous écoutent, comprennent ce que vous voulez et s'en occupent : `
-      + "un rendez-vous, une réservation, une question. Faites le test, appelez-les avec votre micro.";
+      + "un rendez-vous, une réservation, une commande, une question. Choisissez une catégorie, jouez le rôle indiqué "
+      + "et appelez-les avec votre micro.";
   }
-  $("grille").innerHTML = clients.length ? clients.map((c) => {
-    const p = echapper(c.nom_assistante);
-    const recoit = c.mode !== "appels", appelle = c.mode !== "reception";
-    const texte = recoit && appelle
-      ? `Appelez ${p} comme si vous appeliez l'entreprise, ou laissez-la vous appeler comme si vous étiez un client.`
-      : recoit ? `Appelez ${p} comme si vous appeliez l'entreprise : elle vous répond et s'occupe de tout.`
-      : `${p} appelle elle-même les clients de l'entreprise. Laissez-la vous appeler, comme si vous étiez l'un d'eux.`;
-    return `<div class="carte">
+  TOUS = clients;
+  afficherClients("tous");
+}
+
+// Chaque catégorie explique au visiteur quel rôle jouer et quoi dire, pour qu'il comprenne tout de suite.
+const SECTEURS = {
+  sante: { titre: "🩺 Santé", sous: "Cabinets médicaux et dentaires : rendez-vous, urgences, questions pratiques",
+    recu: ["Vous êtes un patient qui appelle le cabinet.",
+           ["J'ai mal à une dent depuis hier, je peux venir aujourd'hui ?", "C'est combien un détartrage ?", "Où est-ce que je peux me garer ?"]],
+    emis: ["Vous avez rendez-vous demain : elle vous appelle pour le confirmer.",
+           ["Oui, je confirme.", "Demain je ne peux pas, plutôt jeudi."]],
+    darija: "عندي ضرسة كتضرني، واش نقدر نجي اليوم؟" },
+  ecommerce: { titre: "📦 E-commerce et livraison", sous: "Boutiques en ligne avec paiement à la livraison : confirmation des commandes, suivi des colis",
+    recu: ["Vous êtes un client de la boutique.",
+           ["Où en est ma commande ?", "La livraison à Fès prend combien de temps ?", "Je peux échanger un article ?"]],
+    emis: ["Vous avez commandé un sac en cuir à 349 DH : elle vous appelle pour confirmer avant d'envoyer le colis.",
+           ["Oui, je confirme.", "Livrez-moi plutôt samedi matin.", "Finalement j'annule, j'ai trouvé moins cher."]],
+    darija: "إيه أكيد، ولكن جيبوه ليا غدا من بعد الخمسة" },
+  restaurant: { titre: "🍽️ Restaurants", sous: "Réservations de tables, menu, horaires",
+    recu: ["Vous voulez réserver une table.",
+           ["Une table pour quatre samedi soir, en terrasse.", "Vous avez un menu végétarien ?", "Vous êtes ouverts lundi midi ?"]],
+    emis: ["Vous avez réservé une table : elle vous appelle pour confirmer.", ["Oui, on sera bien là.", "On sera six au lieu de quatre."]],
+    darija: "بغيت نحجز طابلة لربعة ديال الناس السبت فالليل" },
+  immobilier: { titre: "🏠 Immobilier", sous: "Agences : qualification des acheteurs, prise de visites",
+    recu: ["Vous cherchez un appartement.", ["Je cherche un F3 à Casablanca.", "Mon budget est de deux millions.", "Je peux visiter samedi ?"]],
+    emis: ["Vous avez laissé vos coordonnées sur le site d'une agence : elle vous rappelle.",
+           ["Oui, je cherche un appartement pour ma famille.", "Mon budget est d'environ deux millions.", "Samedi matin pour une visite, c'est possible ?"]],
+    darija: "كنقلب على شقة فيها جوج بيوت فالدار البيضاء" },
+  beaute: { titre: "💇 Beauté et bien-être", sous: "Salons de coiffure, instituts, spas : rendez-vous et tarifs",
+    recu: ["Vous voulez prendre rendez-vous au salon.", ["Je voudrais une coupe et un brushing samedi.", "C'est combien une couleur ?"]],
+    emis: ["Vous avez rendez-vous demain : elle vous appelle pour confirmer.", ["Oui, je confirme.", "Je dois décaler à la semaine prochaine."]] },
+  auto: { titre: "🚗 Garages", sous: "Entretien, réparations, rendez-vous à l'atelier",
+    recu: ["Votre voiture a besoin d'un entretien.", ["Je voudrais faire la vidange de ma Clio.", "Vous avez de la place cette semaine ?"]],
+    emis: ["Votre voiture est au garage : elle vous appelle.", ["Elle est prête ?", "Je passe la récupérer ce soir."]] },
+  autre: { titre: "🏢 Autres entreprises", sous: "",
+    recu: ["Vous êtes un client qui appelle l'entreprise.", ["Vous êtes ouverts à quelle heure ?", "Je voudrais prendre rendez-vous."]],
+    emis: ["Vous êtes un client de l'entreprise : elle vous appelle.", ["Oui, c'est moi.", "Rappelez-moi plus tard."]] },
+};
+let TOUS = [];
+
+function scene(titre, [role, essais], darija) {
+  return `<div class="scene"><b>${titre}</b><strong>🎭 ${echapper(role)}</strong>
+    <small>Par exemple, dites :</small>
+    <div class="essais">${essais.map((e) => `<span>« ${echapper(e)} »</span>`).join("")}</div>
+    ${darija ? `<small>Ou en darija :</small><div class="essais"><span class="darija" dir="rtl">${echapper(darija)}</span></div>` : ""}</div>`;
+}
+
+function carte(c) {
+  const p = echapper(c.nom_assistante);
+  const recoit = c.mode !== "appels", appelle = c.mode !== "reception";
+  const sect = SECTEURS[c.secteur] || SECTEURS.autre;
+  const darija = c.multilingue ? sect.darija : null;
+  return `<div class="carte large">
+    <div class="gauche">
       <div class="personne"><div class="visage" id="v${c.id}"></div>
         <div><h2>${p}</h2><div class="role">Assistante · ${echapper(c.nom)}</div></div></div>
-      <p>${texte}</p>
-      ${c.multilingue ? `<p class="langues">🌍 Parlez-lui en français, en darija ou en anglais</p>` : ""}
+      ${c.multilingue ? `<p class="langues">🌍 Français, darija ou anglais</p>` : ""}
       <div class="boutons">
         ${recoit ? `<button class="principal" onclick="appeler(${c.id})">📞 Appeler ${p}</button>` : ""}
-        ${appelle ? `<button class="${recoit ? "secondaire" : "principal"}" onclick="etreAppele(${c.id})">📲 Recevoir un appel</button>` : ""}
-      </div></div>`;
-  }).join("") : `<div class="vide">Aucune assistante n'est disponible pour le moment.</div>`;
-  clients.forEach((c) => { const el = $("v" + c.id); visage(c, el); el.insertAdjacentHTML("beforeend", '<span class="enligne"></span>'); });
+        ${appelle ? `<button class="${recoit ? "secondaire" : "principal"}" onclick="etreAppele(${c.id})">📲 Être appelé par ${p}</button>` : ""}
+      </div>
+    </div>
+    <div class="scenes">
+      ${recoit ? scene(`📞 Vous l'appelez`, sect.recu, darija) : ""}
+      ${appelle ? scene(`📲 Elle vous appelle`, sect.emis, recoit ? null : darija) : ""}
+    </div></div>`;
 }
+
+function afficherClients(filtre) {
+  const ordre = Object.keys(SECTEURS);
+  const presents = ordre.filter((k) => TOUS.some((c) => (SECTEURS[c.secteur] ? c.secteur : "autre") === k));
+  $("filtres").innerHTML = presents.length > 1 ? [["tous", "Toutes les catégories"], ...presents.map((k) => [k, SECTEURS[k].titre])]
+    .map(([k, t]) => `<button class="${k === filtre ? "actif" : ""}" onclick="afficherClients('${k}')">${t}</button>`).join("") : "";
+  if (!TOUS.length) { $("grille").innerHTML = `<div class="vide">Aucune assistante n'est disponible pour le moment.</div>`; return; }
+  $("grille").innerHTML = presents.filter((k) => filtre === "tous" || k === filtre).map((k) => {
+    const liste = TOUS.filter((c) => (SECTEURS[c.secteur] ? c.secteur : "autre") === k);
+    return `<section class="secteur"><div class="secteur-titre"><h3>${SECTEURS[k].titre}</h3><span>${echapper(SECTEURS[k].sous)}</span></div>
+      <div class="grille">${liste.map(carte).join("")}</div></section>`;
+  }).join("");
+  TOUS.forEach((c) => { const el = $("v" + c.id); if (el) { visage(c, el); el.insertAdjacentHTML("beforeend", '<span class="enligne"></span>'); } });
+}
+
 
 // ---------- sons de téléphone ----------
 function creerSons() {
@@ -213,8 +302,11 @@ function creerSons() {
 }
 
 // ---------- écran d'appel ----------
-function ouvrir(c, statut, classe) {
-  $("transcription").innerHTML = ""; bulleIA = null;
+function ouvrir(c, statut, classe, sens = "recu") {
+  // rappel du rôle à jouer, visible pendant tout l'appel
+  const sect = SECTEURS[c.secteur] || SECTEURS.autre, [role, essais] = sect[sens];
+  $("transcription").innerHTML = `<div class="aide-role"><b>🎭 Votre rôle :</b> ${echapper(role)}<br>
+    <b>Idée :</b> « ${echapper(essais[0])} »</div>`; bulleIA = null;
   visage(c, $("visageAppel"));
   $("nomAppel").textContent = c.nom_assistante; $("entrepriseAppel").textContent = c.nom;
   $("chrono").textContent = ""; clearInterval(minuteur);
@@ -286,7 +378,7 @@ async function appeler(id) {                // vous appelez l'assistante : ça s
 function etreAppele(id) {                    // l'assistante vous appelle : votre téléphone sonne
   const c = CLIENTS[id];
   sons = creerSons();
-  ouvrir(c, `${c.nom_assistante} vous appelle…`, "sonne");
+  ouvrir(c, `${c.nom_assistante} vous appelle…`, "sonne", "emis");
   $("boutonsEntrant").classList.remove("cache");
   sons.sonnerie();
   enAttente = { c, minuterie: setTimeout(refuser, 25000) };

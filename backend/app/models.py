@@ -77,6 +77,8 @@ class Client(Base):
     numero_transfert: Mapped[str] = mapped_column(String(30), default="", server_default="")
     # l'assistante comprend et répond aussi en arabe / darija et en anglais
     multilingue: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # catégorie affichée sur la page de démo : sante, ecommerce, restaurant, immobilier, beaute, auto, autre
+    secteur: Mapped[str] = mapped_column(String(30), default="autre", server_default="autre")
     # Notifications après chaque appel
     notif_actif: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     notif_email: Mapped[str] = mapped_column(String(200), default="", server_default="")

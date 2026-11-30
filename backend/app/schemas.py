@@ -26,6 +26,9 @@ class ClientCreation(BaseModel):
     mode: Mode = "reception"
 
 
+Secteur = Literal["sante", "ecommerce", "restaurant", "immobilier", "beaute", "auto", "autre"]
+
+
 class ClientModif(BaseModel):
     nom: str | None = None
     numero_telephone: str | None = None
@@ -42,6 +45,7 @@ class ClientModif(BaseModel):
     nom_assistante: str | None = Field(default=None, max_length=60)
     numero_transfert: str | None = Field(default=None, max_length=30)
     multilingue: bool | None = None
+    secteur: Secteur | None = None
 
 
 class ClientSortie(BaseModel):
@@ -66,6 +70,7 @@ class ClientSortie(BaseModel):
     nom_assistante: str
     numero_transfert: str
     multilingue: bool = False
+    secteur: str = "autre"
 
 
 class ScenarioModif(BaseModel):
@@ -112,6 +117,7 @@ class ClientDemo(BaseModel):
     mode: str
     nom_assistante: str
     multilingue: bool = False
+    secteur: str = "autre"
 
 
 class Voix(BaseModel):

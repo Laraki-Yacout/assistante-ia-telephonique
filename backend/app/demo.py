@@ -24,7 +24,7 @@ MOT_DE_PASSE = "demo1234"
 
 CABINET = dict(
     nom="Cabinet Dentaire Atlas", email="cabinet@demo.ma", numero_telephone="212522000100", mode=LES_DEUX,
-    voix="fr-FR-DeniseNeural", nom_assistante="Sara", numero_transfert="0522334455", multilingue=True, agenda_actif=True, rdv_duree=30, jours_ouverts="1,2,3,4,5,6",
+    voix="fr-FR-DeniseNeural", nom_assistante="Sara", numero_transfert="0522334455", multilingue=True, secteur="sante", agenda_actif=True, rdv_duree=30, jours_ouverts="1,2,3,4,5,6",
     plages_horaires="09:00-13:00,15:00-19:00", rappel_veille=True,
     vocabulaire="Docteur Bennani, Docteure Alaoui, Maarif, détartrage, blanchiment, orthodontie, implant, carie",
     premiere_phrase="Cabinet dentaire Atlas, bonjour ! Ici Sara, comment puis-je vous aider ?",
@@ -68,7 +68,7 @@ Rappeler à la personne son rendez-vous de demain à dix heures avec le Docteur 
 )
 
 AGENCE = dict(
-    nom="Agence Immobilière Riad", email="agence@demo.ma", numero_telephone="212522000200", mode=APPELS,
+    nom="Agence Immobilière Riad", email="agence@demo.ma", numero_telephone="212522000200", mode=APPELS, secteur="immobilier",
     voix="fr-FR-VivienneMultilingualNeural", nom_assistante="Inès", vocabulaire="Gauthier, Racine, Bourgogne, Anfa, F3, F4, terrasse, parking, crédit",
     premiere_phrase_sortante=("Bonjour {nom}, ici Inès de l'Agence Immobilière Riad. Vous nous avez laissé "
                               "vos coordonnées sur notre site, vous avez une petite minute ?"),
@@ -95,7 +95,7 @@ Comprendre son projet et lui proposer une visite.
 
 RESTAURANT = dict(
     nom="Restaurant Le Jardin", email="restaurant@demo.ma", numero_telephone="212522000300", mode=RECEPTION,
-    voix="fr-FR-DeniseNeural", nom_assistante="Nadia", multilingue=True, vocabulaire="tajine, pastilla, couscous, terrasse, anniversaire, végétarien",
+    voix="fr-FR-DeniseNeural", nom_assistante="Nadia", multilingue=True, secteur="restaurant", vocabulaire="tajine, pastilla, couscous, terrasse, anniversaire, végétarien",
     premiere_phrase="Restaurant Le Jardin, bonjour ! Vous souhaitez réserver une table ?",
     scenario="""Tu es Nadia, à l'accueil téléphonique du Restaurant Le Jardin, à Marrakech (Guéliz).
 Tu parles en français avec un ton souriant et accueillant.
@@ -117,6 +117,7 @@ Tu parles en français avec un ton souriant et accueillant.
 BOUTIQUE = dict(
     nom="Zinat Store", email="boutique@demo.ma", numero_telephone="212522000400", mode=LES_DEUX,
     voix="fr-FR-VivienneMultilingualNeural", nom_assistante="Salma", multilingue=True, campagne_active=False,
+    secteur="ecommerce",
     vocabulaire="Zinat, sac, cuir, camel, caftan, djellaba, Amana, livraison, Maarif, Hay Riad",
     premiere_phrase="Zinat Store, bonjour ! Ici Salma. Je vous écoute, en français ou en darija.",
     scenario="""Tu es Salma, du service client de Zinat Store, boutique en ligne marocaine (sacs, caftans, accessoires).

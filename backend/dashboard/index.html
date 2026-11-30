@@ -84,6 +84,16 @@
     <p><button type="submit">Se connecter</button></p>
     <div id="erreurConnexion" class="msg ko"></div>
   </form>
+  <style>#comptesDemo a { color:var(--accent); text-decoration:none; } #comptesDemo a:hover { text-decoration:underline; }</style>
+  <div id="comptesDemo" class="aide" style="border-top:1px solid var(--bord);margin-top:14px;padding-top:12px">
+    <b>Comptes de démonstration</b> (mot de passe <code>demo1234</code>), clique pour remplir :
+    <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+      <a href="#" onclick="return remplirDemo('cabinet@demo.ma')">🩺 Cabinet dentaire : rendez-vous, rappels, darija</a>
+      <a href="#" onclick="return remplirDemo('boutique@demo.ma')">📦 Boutique en ligne : confirmation des commandes</a>
+      <a href="#" onclick="return remplirDemo('restaurant@demo.ma')">🍽️ Restaurant : réservations</a>
+      <a href="#" onclick="return remplirDemo('agence@demo.ma')">🏠 Agence immobilière : appels de prospects</a>
+    </div>
+  </div>
 </div>
 
 <div id="appli" class="cache">
@@ -117,7 +127,7 @@
     </div>
     <div class="carte">
       <h2>Clients</h2>
-      <table><thead><tr><th>Entreprise</th><th>Email</th><th>Numéro</th><th>Ce que fait l'IA</th><th>Démo publique</th><th>Statut</th><th></th></tr></thead>
+      <table><thead><tr><th>Entreprise</th><th>Email</th><th>Numéro</th><th>Ce que fait l'IA</th><th>Catégorie</th><th>Démo publique</th><th>Statut</th><th></th></tr></thead>
       <tbody id="listeClients"></tbody></table>
     </div>
   </section>
@@ -444,6 +454,9 @@
 const $ = id => document.getElementById(id);
 let token = localStorage.getItem("token"), role = localStorage.getItem("role");
 let compte = null, historiqueTest = [], minuteur = null;
+function remplirDemo(email) { $("email").value = email; $("mdp").value = "demo1234"; $("mdp").focus(); return false; }
+const SECTEURS = { sante:"🩺 Santé", ecommerce:"📦 E-commerce, livraison", restaurant:"🍽️ Restaurant", immobilier:"🏠 Immobilier",
+                   beaute:"💇 Beauté", auto:"🚗 Garage", autre:"🏢 Autre" };
 const MODES = { reception:"Répond aux appels", appels:"Appelle des contacts", les_deux:"Les deux" };
 const STATUTS = { annule:["annulé",""], a_appeler:["à appeler",""], en_cours:["en cours","bleu"], termine:["appelé","vert"],
                   sans_reponse:["pas de réponse (sera rappelé)","orange"], echec:["abandonné","rouge"] };
@@ -487,12 +500,14 @@ async function chargerClients() {
     <td>${echapper(c.nom)}</td><td>${echapper(c.email)}</td><td>${echapper(c.numero_telephone || "–")}</td>
     <td><select onchange="modifierClient(${c.id}, {mode:this.value})">${Object.entries(MODES).map(([v, t]) =>
         `<option value="${v}" ${v === c.mode ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+    <td><select onchange="modifierClient(${c.id}, {secteur:this.value})">${Object.entries(SECTEURS).map(([v, t]) =>
+        `<option value="${v}" ${v === c.secteur ? "selected" : ""}>${t}</option>`).join("")}</select></td>
     <td><input type="checkbox" style="width:auto" ${c.demo_publique ? "checked" : ""}
           title="Visible sur la page de démo : n'importe qui peut l'appeler depuis son navigateur"
           onchange="modifierClient(${c.id}, {demo_publique:this.checked})"></td>
     <td><span class="badge ${c.actif ? "vert" : "rouge"}">${c.actif ? "actif" : "suspendu"}</span></td>
     <td><button class="secondaire petit" onclick="modifierClient(${c.id}, {actif:${!c.actif}})">${c.actif ? "Suspendre" : "Réactiver"}</button></td>
-  </tr>`).join("") || `<tr><td colspan="7" class="resume">Aucun client pour l'instant.</td></tr>`;
+  </tr>`).join("") || `<tr><td colspan="8" class="resume">Aucun client pour l'instant.</td></tr>`;
 }
 async function modifierClient(id, champs) {
   try { await api(`/api/admin/clients/${id}`, { method:"PATCH", body: JSON.stringify(champs) }); }
