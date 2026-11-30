@@ -7,7 +7,7 @@ suivre l'activité, les heures de pointe, les motifs d'appel et la satisfaction.
 import csv
 import io
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
@@ -71,7 +71,9 @@ def _pourcentage(a: int, b: int) -> float:
 def statistiques_detaillees(jours: int = Query(30, ge=1, le=365), client: Client = Depends(client_connecte),
                             db: Session = Depends(get_db)):
     tz = fuseau()
-    depuis = datetime.now(timezone.utc) - timedelta(days=jours)
+    # la période commence à minuit (heure locale) : le total des indicateurs = la somme du graphique par jour
+    debut_local = datetime.combine(datetime.now(tz).date() - timedelta(days=jours - 1), time.min, tzinfo=tz)
+    depuis = debut_local.astimezone(timezone.utc)
     appels = db.scalars(select(Appel).where(Appel.client_id == client.id, Appel.statut == "termine",
                                             Appel.debut >= depuis)).all()
 

@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import reglages
@@ -59,4 +60,19 @@ def sante():
 
 
 # Tableau de bord (fichiers statiques), à monter en dernier
+TABLEAU = Path(__file__).parent.parent / "dashboard"
+
+
+@app.get("/", include_in_schema=False)
+def accueil():
+    """Page d'accueil : démo, espace entreprise ou administration."""
+    return FileResponse(TABLEAU / "accueil.html")
+
+
+@app.get("/espace", include_in_schema=False)
+def espace():
+    """Tableau de bord (entreprise ou administrateur)."""
+    return FileResponse(TABLEAU / "index.html")
+
+
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "dashboard", html=True), name="dashboard")

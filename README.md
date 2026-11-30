@@ -109,7 +109,8 @@ uvicorn app.main:app --port 8000
 ```
 
 - Démo publique : http://localhost:8000/demo.html
-- Tableau de bord : http://localhost:8000, mot de passe `demo1234` pour tous les comptes de démo :
+- Accueil (démo, espace entreprise, administration) : http://localhost:8000
+- Espace entreprise : mot de passe `demo1234` pour tous les comptes de démo :
   `cabinet@demo.ma` (cabinet dentaire), `boutique@demo.ma` (e-commerce), `restaurant@demo.ma`, `agence@demo.ma`
 
 Installation complète (Asterisk, Google Agenda, Telegram, mise en ligne) : [docs/GUIDE.md](docs/GUIDE.md).

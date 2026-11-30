@@ -10,7 +10,7 @@ if not exist venv\Scripts\activate.bat (
 call venv\Scripts\activate.bat
 echo.
 echo  Le site demarre...
-echo    Tableau de bord : http://localhost:8000   (cabinet@demo.ma / demo1234)
+echo    Accueil         : http://localhost:8000   (demo, espace entreprise, administration)
 echo    Page de demo    : http://localhost:8000/demo.html
 echo.
 echo  Laisse cette fenetre ouverte. Pour arreter : ferme-la ou Ctrl + C.

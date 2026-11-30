@@ -69,6 +69,10 @@
   select.modele { width:auto; max-width:250px; font-size:13px; padding:5px 8px; }
   .roi { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; align-items:end; }
   .roi input { width:110px; }
+  .bouton-lien { white-space:nowrap; }
+  body.admin main { max-width:1240px; }
+  #vueAdmin .carte:last-child { overflow-x:auto; }
+  #vueAdmin table td:nth-child(3) { white-space:nowrap; }
   .cache { display:none !important; }
   #connexion { max-width:380px; margin:80px auto; }
 </style>
@@ -77,7 +81,8 @@
 
 <!-- ========== CONNEXION ========== -->
 <div id="connexion" class="carte">
-  <h2>Connexion</h2>
+  <p style="margin:0 0 6px"><a href="/" style="color:var(--doux);text-decoration:none;font-size:13px">← Accueil</a></p>
+  <h2 id="titreConnexion">Connexion</h2>
   <form id="formConnexion">
     <label>Email</label><input id="email" type="email" required>
     <label>Mot de passe</label><input id="mdp" type="password" required>
@@ -98,7 +103,9 @@
 
 <div id="appli" class="cache">
   <header><h1><span id="titre">Assistante IA</span><small id="sousTitre"></small></h1>
-    <div class="ligne" style="flex:0 0 auto"><a class="secondaire bouton-lien" href="/demo.html" target="_blank">Page de démo ↗</a>
+    <div class="ligne" style="flex:0 0 auto"><button id="retourAdmin" class="cache" onclick="revenirAdmin()">← Retour à l'administration</button>
+    <a class="secondaire bouton-lien" href="/">Accueil</a>
+    <a class="secondaire bouton-lien" href="/demo.html" target="_blank">Page de démo ↗</a>
     <button class="secondaire" onclick="deconnexion()">Déconnexion</button></div></header>
   <main>
 
@@ -485,12 +492,27 @@ $("formConnexion").onsubmit = async e => {
     demarrer();
   } catch (err) { $("erreurConnexion").textContent = err.message; }
 };
-function deconnexion() { localStorage.clear(); token = role = null; location.reload(); }
+function deconnexion() { localStorage.clear(); token = role = null; location.href = "/"; }
+
+// l'admin entre dans l'espace d'un client, puis revient en un clic
+async function ouvrirEspace(id) {
+  const r = await api(`/api/admin/clients/${id}/ouvrir`, { method:"POST" });
+  localStorage.setItem("jetonAdmin", token);
+  localStorage.setItem("token", r.token); localStorage.setItem("role", r.role);
+  location.href = "/espace";
+}
+function revenirAdmin() {
+  localStorage.setItem("token", localStorage.getItem("jetonAdmin")); localStorage.setItem("role", "admin");
+  localStorage.removeItem("jetonAdmin"); location.href = "/espace?admin";
+}
 
 function demarrer() {
   $("connexion").classList.add("cache"); $("appli").classList.remove("cache");
-  if (role === "admin") { $("titre").textContent = "Administration"; $("vueAdmin").classList.remove("cache"); chargerClients(); }
-  else { $("vueClient").classList.remove("cache"); chargerCompte().then(chargerAppels); }
+  if (role === "admin") { document.body.classList.add("admin"); $("titre").textContent = "Administration"; $("vueAdmin").classList.remove("cache"); chargerClients(); }
+  else {
+    $("vueClient").classList.remove("cache"); chargerCompte().then(chargerAppels);
+    if (localStorage.getItem("jetonAdmin")) $("retourAdmin").classList.remove("cache");
+  }
 }
 
 // ---------- admin ----------
@@ -506,7 +528,9 @@ async function chargerClients() {
           title="Visible sur la page de démo : n'importe qui peut l'appeler depuis son navigateur"
           onchange="modifierClient(${c.id}, {demo_publique:this.checked})"></td>
     <td><span class="badge ${c.actif ? "vert" : "rouge"}">${c.actif ? "actif" : "suspendu"}</span></td>
-    <td><button class="secondaire petit" onclick="modifierClient(${c.id}, {actif:${!c.actif}})">${c.actif ? "Suspendre" : "Réactiver"}</button></td>
+    <td><div style="display:flex;flex-direction:column;gap:4px">
+      <button class="petit" style="white-space:nowrap" onclick="ouvrirEspace(${c.id})">Ouvrir son espace →</button>
+      <button class="secondaire petit" onclick="modifierClient(${c.id}, {actif:${!c.actif}})">${c.actif ? "Suspendre" : "Réactiver"}</button></div></td>
   </tr>`).join("") || `<tr><td colspan="8" class="resume">Aucun client pour l'instant.</td></tr>`;
 }
 async function modifierClient(id, champs) {
@@ -1134,6 +1158,11 @@ $("formTest").onsubmit = async e => {
   bouton.disabled = false;
 };
 
+// arrivée depuis l'accueil : on montre la bonne connexion (entreprise ou administration)
+const voulu = location.search.includes("admin") ? "admin" : location.search.includes("entreprise") ? "client" : null;
+if (voulu && role && role !== voulu && !localStorage.getItem("jetonAdmin")) { localStorage.clear(); token = role = null; }
+$("comptesDemo").classList.toggle("cache", voulu === "admin");
+$("titreConnexion").textContent = voulu === "admin" ? "Connexion administrateur" : voulu === "client" ? "Connexion espace entreprise" : "Connexion";
 if (token) demarrer();
 </script>
 </body>

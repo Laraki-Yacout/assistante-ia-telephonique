@@ -113,7 +113,8 @@ def test_admin_et_clients(api):
         "numero_telephone": "212522222222", "mode": "appels"})
     assert r.json()["mode"] == "appels"
     assert len(api.get("/api/admin/clients", headers=entete(admin)).json()) == 3
-    assert api.get("/").status_code == 200   # tableau de bord servi
+    assert "Page de démo" in api.get("/").text              # accueil
+    assert "formConnexion" in api.get("/espace").text       # tableau de bord
 
 
 def test_espace_client(api):
@@ -1079,3 +1080,14 @@ def test_contacts_avec_informations_et_resultat(api):
     finally:
         fabrique.definir(llm_=ancien)
     assert t["fin"] and "confirmee" in t["action"] and "[" not in t["reponse"]
+
+
+def test_admin_ouvre_espace_client(api):
+    email, mdp = _compte_client(api, "espace@test.ma")
+    admin = entete(connecter(api, "admin@test.ma", "admin-test"))
+    cid = next(c["id"] for c in api.get("/api/admin/clients", headers=admin).json() if c["email"] == email)
+    r = api.post(f"/api/admin/clients/{cid}/ouvrir", headers=admin)
+    assert r.status_code == 200 and r.json()["role"] == "client"
+    assert api.get("/api/moi", headers=entete(r.json()["token"])).json()["email"] == email
+    client = entete(connecter(api, email, mdp))
+    assert api.post(f"/api/admin/clients/{cid}/ouvrir", headers=client).status_code == 403

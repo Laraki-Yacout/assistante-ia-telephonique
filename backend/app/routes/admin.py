@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from ..conversation import normaliser_numero
 from ..database import get_db
 from ..models import Client
-from ..schemas import ClientCreation, ClientModif, ClientSortie
-from ..securite import exiger_admin, hasher
+from ..schemas import ClientCreation, ClientModif, ClientSortie, Jeton
+from ..securite import creer_jeton, exiger_admin, hasher
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(exiger_admin)])
 
@@ -57,6 +57,15 @@ def modifier(client_id: int, donnees: ClientModif, db: Session = Depends(get_db)
         db.rollback()
         raise HTTPException(409, "Ce numéro est déjà utilisé par un autre client")
     return client
+
+
+@router.post("/clients/{client_id}/ouvrir", response_model=Jeton)
+def ouvrir_espace(client_id: int, db: Session = Depends(get_db)):
+    """L'administrateur entre dans l'espace d'un client (pour l'aider ou faire une démo), sans son mot de passe."""
+    client = db.get(Client, client_id)
+    if client is None:
+        raise HTTPException(404, "Client introuvable")
+    return Jeton(token=creer_jeton(str(client.id), "client"), role="client")
 
 
 @router.delete("/clients/{client_id}", status_code=204)
