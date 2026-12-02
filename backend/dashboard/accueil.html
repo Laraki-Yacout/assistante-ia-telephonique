@@ -12,7 +12,7 @@
   h1 { font-size:clamp(28px,4.5vw,42px); margin:0 0 10px; letter-spacing:-0.02em; }
   h1 em { font-style:normal; color:var(--accent); }
   .intro { font-size:18px; color:var(--doux); margin:0 0 34px; max-width:680px; line-height:1.5; }
-  .choix { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:18px; }
+  .choix { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; max-width:760px; }
   .carte { background:#fff; border:1px solid var(--bord); border-radius:20px; padding:24px; display:flex; flex-direction:column; gap:12px;
            text-decoration:none; color:inherit; transition:transform .15s, box-shadow .15s; }
   .carte:hover { transform:translateY(-2px); box-shadow:0 10px 30px rgba(31,42,68,.08); }
@@ -30,7 +30,7 @@
 <main>
   <h1>Assistante IA <em>téléphonique</em></h1>
   <p class="intro">Elle répond au téléphone, prend les rendez-vous, confirme les commandes et rappelle les clients,
-     en français, en darija et en anglais. Choisis où tu veux aller :</p>
+     en français, en darija et en anglais.</p>
 
   <div class="choix">
     <a class="carte" href="/demo.html">
@@ -44,7 +44,7 @@
 
     <a class="carte" href="/espace?entreprise">
       <span class="icone">🏢</span>
-      <span class="pour">Pour chaque entreprise cliente</span>
+      <span class="pour">Pour les entreprises clientes</span>
       <h2>Espace entreprise</h2>
       <p>Tout ce qui concerne son assistante.</p>
       <ul><li>Ajouter les noms et numéros à appeler (contacts, commandes)</li><li>Voir les appels en direct et leurs résumés</li>
@@ -52,22 +52,13 @@
       <span class="bouton">Se connecter →</span>
     </a>
 
-    <a class="carte" href="/espace?admin">
-      <span class="icone">⚙️</span>
-      <span class="pour">Pour toi (administrateur)</span>
-      <h2>Administration</h2>
-      <p>Gérer toutes les entreprises clientes.</p>
-      <ul><li>Créer une entreprise et son compte</li><li>Choisir ce que fait l'IA et la catégorie</li>
-          <li>Afficher ou cacher sur la page de démo</li><li>Ouvrir l'espace de n'importe quelle entreprise</li></ul>
-      <span class="bouton">Se connecter →</span>
-    </a>
   </div>
 
   <p class="note">
-    Comptes de démonstration (espace entreprise) : <code>cabinet@demo.ma</code>, <code>boutique@demo.ma</code>,
-    <code>restaurant@demo.ma</code>, <code>agence@demo.ma</code>, mot de passe <code>demo1234</code>.<br>
-    Administration : l'e-mail et le mot de passe sont dans le fichier <code>.env</code> (<code>ADMIN_EMAIL</code> et <code>ADMIN_MOT_DE_PASSE</code>).
+    Pour visiter un espace entreprise de démonstration : <code>cabinet@demo.ma</code>, <code>boutique@demo.ma</code>,
+    <code>restaurant@demo.ma</code> ou <code>agence@demo.ma</code>, mot de passe <code>demo1234</code>.
   </p>
+  <p class="note" style="margin-top:6px"><a href="/espace?admin" style="color:var(--doux)">Administration</a></p>
 </main>
 </body>
 </html>

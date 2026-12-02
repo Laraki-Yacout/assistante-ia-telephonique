@@ -63,6 +63,15 @@ def sante():
 TABLEAU = Path(__file__).parent.parent / "dashboard"
 
 
+@app.middleware("http")
+async def pages_toujours_a_jour(request, call_next):
+    """Les pages HTML ne sont jamais gardées en cache : après une mise à jour, tout le monde voit la nouvelle version."""
+    reponse = await call_next(request)
+    if reponse.headers.get("content-type", "").startswith("text/html"):
+        reponse.headers["Cache-Control"] = "no-cache"
+    return reponse
+
+
 @app.get("/", include_in_schema=False)
 def accueil():
     """Page d'accueil : démo, espace entreprise ou administration."""

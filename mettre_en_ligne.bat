@@ -15,7 +15,7 @@ start "Assistante IA - serveur" "%~dp0lancer.bat"
 timeout /t 6 >nul
 echo.
 echo  Ton lien public va s'afficher ci-dessous : cherche la ligne en https://....trycloudflare.com
-echo  Partage ce lien en ajoutant /demo.html a la fin. Il marche tant que ce PC reste allume.
+echo  Partage ce lien tel quel : les visiteurs arrivent sur la page d'accueil. Il marche tant que ce PC reste allume.
 echo.
 cloudflared tunnel --url http://localhost:8000
 pause
