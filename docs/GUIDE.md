@@ -27,7 +27,7 @@ Les comptes de démo ont tous le mot de passe `demo1234` :
    python -m piper.download_voices fr_FR-siwis-medium --download-dir voices
    uvicorn app.main:app --port 8000
    ```
-4. Ouvre http://localhost:8000, choisis « Administration » et connecte-toi avec `ADMIN_EMAIL` / `ADMIN_MOT_DE_PASSE`.
+4. Ouvre http://localhost:8000/espace?admin (l'administration n'est pas affichée sur l'accueil public) et connecte-toi avec `ADMIN_EMAIL` / `ADMIN_MOT_DE_PASSE`.
 5. Crée un client, choisis ce que fait l'IA, puis connecte-toi avec son compte :
    - **Scénario** : écrire le(s) scénario(s) ;
    - **Tester** : discuter avec l'IA au clavier ;

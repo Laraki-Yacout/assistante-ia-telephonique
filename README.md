@@ -26,6 +26,7 @@
 | 🙋 **Transfert vers un humain** | Si la personne le demande ou si l'IA ne comprend pas, l'appel est transféré au numéro de l'entreprise. |
 | 🔔 **Notifications** | Résumé de chaque appel par e-mail et sur Telegram. |
 | 📊 **Statistiques** | Chaque appel est classé automatiquement (motif, humeur, résultat) : heures de pointe, taux de rendez-vous, satisfaction, export CSV. |
+| 🏢 **Multi-clients** | L'administrateur crée les entreprises, choisit ce que fait l'IA pour chacune et peut ouvrir l'espace de n'importe laquelle. |
 | 🌐 **Démo dans le navigateur** | N'importe qui peut appeler les assistantes avec son micro, sans téléphone. |
 | 👀 **Suivi en direct** | Les appels en cours apparaissent en direct, avec la conversation qui s'écrit. |
 | ✨ **Prête en 2 minutes** | Modèles de scénarios par métier, installation et lancement en un double-clic. |
@@ -41,6 +42,8 @@ Pourquoi ces choix : voir l'[étude de marché](docs/ETUDE_DE_MARCHE.md).
 | ![Appels](docs/captures/appels.png) | ![Contacts](docs/captures/contacts.png) |
 | **Base de connaissances** | **Rendez-vous** |
 | ![Connaissances](docs/captures/connaissances.png) | ![Rendez-vous](docs/captures/rendezvous.png) |
+| **Administration (multi-clients)** | **Page d'accueil** |
+| ![Administration](docs/captures/admin.png) | ![Accueil](docs/captures/accueil.png) |
 
 ## Architecture
 
@@ -109,7 +112,9 @@ uvicorn app.main:app --port 8000
 ```
 
 - Démo publique : http://localhost:8000/demo.html
-- Accueil (démo, espace entreprise, administration) : http://localhost:8000
+- Accueil public (démo, espace entreprise) : http://localhost:8000
+- Administration (adresse non affichée sur le site) : http://localhost:8000/espace?admin,
+  avec l'`ADMIN_EMAIL` et l'`ADMIN_MOT_DE_PASSE` que tu choisis dans `.env`
 - Espace entreprise : mot de passe `demo1234` pour tous les comptes de démo :
   `cabinet@demo.ma` (cabinet dentaire), `boutique@demo.ma` (e-commerce), `restaurant@demo.ma`, `agence@demo.ma`
 
