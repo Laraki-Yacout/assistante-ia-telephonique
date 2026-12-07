@@ -1,5 +1,9 @@
 """Réglages de la plateforme, lus depuis les variables d'environnement ou le fichier .env."""
 
+import logging
+import secrets
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -77,7 +81,7 @@ class Reglages(BaseSettings):
     voix_pause_phrases: float = 0.15       # petite pause entre deux phrases (secondes)
 
     # Serveur d'appels (Asterisk se connecte ici en AudioSocket)
-    audiosocket_hote: str = "0.0.0.0"
+    audiosocket_hote: str = "127.0.0.1"   # Docker : 0.0.0.0 (voir docker-compose.yml)
     audiosocket_port: int = 9092
 
     # Comportement des appels
@@ -107,3 +111,40 @@ class Reglages(BaseSettings):
 
 
 reglages = Reglages()
+
+# ---------------------------------------------------------------- sécurité des réglages
+# Valeurs d'exemple connues de tous (elles sont dans le code et dans .env.example) : jamais acceptées.
+CLES_EXEMPLE = {"", "change-moi-en-production", "remplace-par-une-longue-chaine-aleatoire"}
+MOTS_DE_PASSE_EXEMPLE = {"", "admin", "un-mot-de-passe-solide", "change-moi", "password", "motdepasse"}
+CLES_INTERNES_EXEMPLE = {"", "cle-asterisk-a-changer", "cle-partagee-avec-asterisk"}
+FICHIER_CLE = Path(__file__).resolve().parent.parent / ".cle_secrete"
+
+
+def _cle_secrete_sure() -> str:
+    """Si CLE_SECRETE est vide, trop courte ou laissée à sa valeur d'exemple, on en crée une aléatoire
+    une fois pour toutes (fichier backend/.cle_secrete, jamais publié). Sinon n'importe qui pourrait
+    fabriquer un jeton administrateur avec la clé d'exemple."""
+    cle = reglages.cle_secrete.strip()
+    if cle not in CLES_EXEMPLE and len(cle) >= 16:
+        return cle
+    try:
+        if FICHIER_CLE.exists() and len(FICHIER_CLE.read_text().strip()) >= 32:
+            return FICHIER_CLE.read_text().strip()
+        cle = secrets.token_urlsafe(48)
+        FICHIER_CLE.write_text(cle)
+        logging.getLogger("securite").warning("CLE_SECRETE absente ou trop faible : clé aléatoire créée dans %s", FICHIER_CLE)
+        return cle
+    except OSError:
+        return secrets.token_urlsafe(48)      # dossier en lecture seule : clé valable jusqu'au redémarrage
+
+
+reglages.cle_secrete = _cle_secrete_sure()
+
+
+def admin_mot_de_passe_valable() -> bool:
+    mdp = reglages.admin_mot_de_passe
+    return mdp.strip().lower() not in MOTS_DE_PASSE_EXEMPLE and len(mdp) >= 8
+
+
+def cle_interne_par_defaut() -> bool:
+    return reglages.cle_interne.strip() in CLES_INTERNES_EXEMPLE

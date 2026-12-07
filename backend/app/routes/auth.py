@@ -1,15 +1,15 @@
 import hmac
-import time
-from collections import defaultdict
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import reglages
+from ..config import admin_mot_de_passe_valable, reglages
 from ..database import get_db
 from ..models import Client
 from ..schemas import Connexion, Jeton
+from ..protection import Limiteur, ip_client
 from ..securite import creer_jeton, verifier
 
 router = APIRouter(prefix="/api/auth", tags=["connexion"])
@@ -17,34 +17,34 @@ router = APIRouter(prefix="/api/auth", tags=["connexion"])
 
 # Protection contre les essais de mots de passe en série : 5 échecs en 10 minutes -> blocage temporaire
 ECHECS_MAX, FENETRE = 5, 600
-_echecs: dict[str, list[float]] = defaultdict(list)
-
-
-def _bloque(cle: str) -> bool:
-    maintenant = time.monotonic()
-    _echecs[cle] = [t for t in _echecs[cle] if maintenant - t < FENETRE]
-    return len(_echecs[cle]) >= ECHECS_MAX
+_echecs = Limiteur(ECHECS_MAX, FENETRE)
+log = logging.getLogger("securite")
 
 
 @router.post("/connexion", response_model=Jeton)
 def connexion(donnees: Connexion, request: Request, db: Session = Depends(get_db)):
     email = donnees.email.strip().lower()
-    cle = f"{request.client.host if request.client else '?'}|{email}"
-    if _bloque(cle):
+    cle = f"{ip_client(request)}|{email}"
+    if _echecs.atteint(cle):
         raise HTTPException(429, "Trop de tentatives. Réessaie dans quelques minutes.")
     try:
         return _connecter(email, donnees, db)
     except HTTPException as e:
         if e.status_code == 401:
-            _echecs[cle].append(time.monotonic())
+            _echecs.noter(cle)
+            log.warning("Échec de connexion pour %s depuis %s", email, ip_client(request))
         raise
 
 
 def _connecter(email: str, donnees: Connexion, db: Session) -> Jeton:
     # Administrateur (toi) : identifiants dans le fichier .env
-    if email == reglages.admin_email.lower() and hmac.compare_digest(
-        donnees.mot_de_passe, reglages.admin_mot_de_passe
-    ):
+    if email == reglages.admin_email.lower():
+        if not admin_mot_de_passe_valable():
+            # mot de passe d'exemple ou trop court : l'administration reste fermée tant qu'il n'est pas changé
+            raise HTTPException(403, "Administration fermée : choisis un vrai mot de passe (8 caractères minimum) "
+                                     "pour ADMIN_MOT_DE_PASSE dans le fichier .env, puis relance la plateforme.")
+        if not hmac.compare_digest(donnees.mot_de_passe.encode(), reglages.admin_mot_de_passe.encode()):
+            raise HTTPException(401, "Email ou mot de passe incorrect")
         return Jeton(token=creer_jeton("admin", "admin"), role="admin")
 
     client = db.scalar(select(Client).where(Client.email == email))

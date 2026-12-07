@@ -105,14 +105,27 @@ def verifier_url(url: str) -> str:
 
 
 def _telecharger(client: httpx.Client, url: str) -> tuple[str, str] | None:
-    """(html, url finale) ou None si ce n'est pas une page HTML lisible."""
-    try:
-        r = client.get(url)
-    except httpx.HTTPError:
-        return None
-    if r.status_code != 200 or "html" not in r.headers.get("content-type", "") or len(r.content) > MAX_OCTETS:
-        return None
-    return r.text, str(r.url)
+    """(html, url finale) ou None si ce n'est pas une page HTML lisible.
+    Les redirections sont suivies à la main : chaque adresse est revérifiée, pour qu'un site ne puisse pas
+    nous renvoyer vers une adresse interne (serveur, box, base de données...)."""
+    for _ in range(5):
+        try:
+            url = verifier_url(url)
+            with client.stream("GET", url) as r:
+                if r.is_redirect and r.headers.get("location"):
+                    url = urljoin(url, r.headers["location"])
+                    continue
+                if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
+                    return None
+                contenu = b""
+                for morceau in r.iter_bytes():
+                    contenu += morceau
+                    if len(contenu) > MAX_OCTETS:       # page énorme : on arrête de lire
+                        return None
+                return contenu.decode(r.encoding or "utf-8", errors="replace"), url
+        except (httpx.HTTPError, ValueError):
+            return None
+    return None
 
 
 def _priorite(lien: str) -> int:
@@ -125,7 +138,7 @@ def explorer(url: str, max_pages: int = MAX_PAGES, telecharger=None) -> list[Pag
     url = verifier_url(url)
     domaine = urlparse(url).netloc.removeprefix("www.")
     pages, vues = [], set()
-    with httpx.Client(follow_redirects=True, timeout=10,
+    with httpx.Client(follow_redirects=False, timeout=10,
                       headers={"User-Agent": "Mozilla/5.0 (assistante-ia; lecture du site pour la FAQ)"}) as client:
         lire = telecharger or (lambda u: _telecharger(client, u))
         a_visiter = [url]

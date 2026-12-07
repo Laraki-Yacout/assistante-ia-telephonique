@@ -36,9 +36,10 @@ services:
       DATABASE_URL: postgresql+psycopg://plateforme:${POSTGRES_PASSWORD:-plateforme}@db:5432/plateforme
       OLLAMA_HOST: http://ollama:11434
       VOIX_PIPER: /app/voices/fr_FR-siwis-medium.onnx
+      AUDIOSOCKET_HOTE: 0.0.0.0     # dans le conteneur ; seul le port publié ci-dessous compte
     ports:
-      - "8000:8000"   # tableau de bord + API
-      - "9092:9092"   # AudioSocket (Asterisk)
+      - "8000:8000"             # tableau de bord + API
+      - "127.0.0.1:9092:9092"   # AudioSocket : seulement pour Asterisk sur la même machine
     volumes:
       - modeles_whisper:/root/.cache/huggingface
     depends_on:

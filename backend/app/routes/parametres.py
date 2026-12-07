@@ -34,7 +34,7 @@ class ParametresModif(BaseModel):
 
 class MotDePasseModif(BaseModel):
     ancien: str
-    nouveau: str = Field(min_length=8, max_length=200)
+    nouveau: str = Field(min_length=8, max_length=72)
 
 
 def _sortie(client: Client) -> ParametresSortie:

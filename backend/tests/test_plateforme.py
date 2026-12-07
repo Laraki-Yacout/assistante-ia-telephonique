@@ -79,6 +79,15 @@ def api():
         yield c
 
 
+@pytest.fixture(autouse=True)
+def _limites_remises_a_zero():
+    """Chaque test repart avec des compteurs vides (limites de connexion et d'appels de démo)."""
+    from app.routes import auth, web
+    auth._echecs.vider()
+    web._appels_par_heure.vider()
+    yield
+
+
 def entete(token):
     return {"Authorization": f"Bearer {token}"}
 
@@ -96,20 +105,20 @@ def test_admin_et_clients(api):
     admin = connecter(api, "admin@test.ma", "admin-test")
 
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Cabinet Dentaire Atlas", "email": "Atlas@test.ma", "mot_de_passe": "secret1",
+        "nom": "Cabinet Dentaire Atlas", "email": "Atlas@test.ma", "mot_de_passe": "secret1-ok",
         "numero_telephone": "+212 522-000-000"})
     assert r.status_code == 201, r.text
     assert r.json()["numero_telephone"] == "212522000000"
 
     doublon = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "X", "email": "atlas@test.ma", "mot_de_passe": "secret1"})
+        "nom": "X", "email": "atlas@test.ma", "mot_de_passe": "secret1-ok"})
     assert doublon.status_code == 409
 
     api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Restaurant Riad", "email": "riad@test.ma", "mot_de_passe": "secret2",
+        "nom": "Restaurant Riad", "email": "riad@test.ma", "mot_de_passe": "secret2-ok",
         "numero_telephone": "212522111111"})
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Agence Immo", "email": "immo@test.ma", "mot_de_passe": "secret3",
+        "nom": "Agence Immo", "email": "immo@test.ma", "mot_de_passe": "secret3-ok",
         "numero_telephone": "212522222222", "mode": "appels"})
     assert r.json()["mode"] == "appels"
     assert len(api.get("/api/admin/clients", headers=entete(admin)).json()) == 3
@@ -118,7 +127,7 @@ def test_admin_et_clients(api):
 
 
 def test_espace_client(api):
-    token = connecter(api, "atlas@test.ma", "secret1")
+    token = connecter(api, "atlas@test.ma", "secret1-ok")
     assert api.get("/api/admin/clients", headers=entete(token)).status_code == 403
     assert api.get("/api/moi", headers=entete(token)).json()["nom"] == "Cabinet Dentaire Atlas"
 
@@ -197,7 +206,7 @@ def test_appel_complet(api):
     assert FauxSTT.contextes[-1] == "Docteur Bennani, Maarif"   # vocabulaire transmis à la reconnaissance vocale
     assert FauxTTS.voix_utilisees[-1] == "fr-FR-HenriNeural"      # voix choisie par le client
 
-    token = connecter(api, "atlas@test.ma", "secret1")
+    token = connecter(api, "atlas@test.ma", "secret1-ok")
     appels = api.get("/api/moi/appels", headers=entete(token)).json()
     detail = api.get(f"/api/moi/appels/{appels[0]['id']}", headers=entete(token)).json()
     assert [m["role"] for m in detail["messages"]] == ["ia", "appelant", "ia"]
@@ -208,7 +217,7 @@ def test_appel_complet(api):
     assert stats["nombre_appels"] == 1 and stats["appels_aujourdhui"] == 1
 
     # un autre client ne voit pas cet appel
-    autre = connecter(api, "riad@test.ma", "secret2")
+    autre = connecter(api, "riad@test.ma", "secret2-ok")
     assert api.get(f"/api/moi/appels/{appels[0]['id']}", headers=entete(autre)).status_code == 404
     assert api.get("/api/moi/appels", headers=entete(autre)).json() == []
 
@@ -219,12 +228,12 @@ def test_client_suspendu(api):
     riad = next(c for c in clients if c["email"] == "riad@test.ma")
     api.patch(f"/api/admin/clients/{riad['id']}", headers=entete(admin), json={"actif": False})
     assert api.get("/interne/preparer-appel", params={"numero": "212522111111", "cle": "cle-test"}).text == "INCONNU"
-    assert api.post("/api/auth/connexion", json={"email": "riad@test.ma", "mot_de_passe": "secret2"}).status_code == 403
+    assert api.post("/api/auth/connexion", json={"email": "riad@test.ma", "mot_de_passe": "secret2-ok"}).status_code == 403
 
 
 # ------------------------------------------------------------ modes et appels sortants
 def test_modes(api):
-    atlas = connecter(api, "atlas@test.ma", "secret1")      # mode réception
+    atlas = connecter(api, "atlas@test.ma", "secret1-ok")      # mode réception
     assert api.get("/api/moi/contacts", headers=entete(atlas)).status_code == 403
     assert api.put("/api/moi/campagne", headers=entete(atlas), json={"active": True}).status_code == 403
     # un client en mode « appels » ne reçoit pas d'appels
@@ -236,7 +245,7 @@ def test_appels_sortants(api):
     from app.models import Contact
     from app.telephonie import sortants
 
-    immo = connecter(api, "immo@test.ma", "secret3")
+    immo = connecter(api, "immo@test.ma", "secret3-ok")
     r = api.put("/api/moi/scenario", headers=entete(immo), json={
         "scenario_sortant": "Tu appelles pour confirmer une visite d'appartement.",
         "premiere_phrase_sortante": "Bonjour {nom}, ici l'Agence Immo."})
@@ -303,7 +312,7 @@ def test_couper_la_parole(api):
     """L'appelant parle pendant que l'IA parle : elle se tait et l'écoute."""
     admin = connecter(api, "admin@test.ma", "admin-test")
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Bavarde", "email": "bavarde@test.ma", "mot_de_passe": "secret4", "numero_telephone": "212522333333"})
+        "nom": "Bavarde", "email": "bavarde@test.ma", "mot_de_passe": "secret4-ok", "numero_telephone": "212522333333"})
     api.patch(f"/api/admin/clients/{r.json()['id']}", headers=entete(admin),
               json={"premiere_phrase": "Bonjour, ceci est une phrase longue."})
     id_appel = api.get("/interne/preparer-appel", params={"numero": "212522333333", "cle": "cle-test"}).text
@@ -358,7 +367,7 @@ def test_appel_navigateur(api):
     import json
     admin = connecter(api, "admin@test.ma", "admin-test")
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Démo Web", "email": "web@test.ma", "mot_de_passe": "secret5"})
+        "nom": "Démo Web", "email": "web@test.ma", "mot_de_passe": "secret5-ok"})
     client_id = r.json()["id"]
 
     # pas encore en démo publique : refusé sans jeton
@@ -503,10 +512,10 @@ def test_prise_de_rendez_vous(api):
 
     admin = connecter(api, "admin@test.ma", "admin-test")
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Cabinet Agenda", "email": "agenda@test.ma", "mot_de_passe": "secret6", "mode": "les_deux"})
+        "nom": "Cabinet Agenda", "email": "agenda@test.ma", "mot_de_passe": "secret6-ok", "mode": "les_deux"})
     client_id = r.json()["id"]
     api.patch(f"/api/admin/clients/{client_id}", headers=entete(admin), json={"demo_publique": True})
-    token = connecter(api, "agenda@test.ma", "secret6")
+    token = connecter(api, "agenda@test.ma", "secret6-ok")
 
     assert api.put("/api/moi/agenda", headers=entete(token), json={"plages_horaires": "n'importe quoi"}).status_code == 400
     a = api.put("/api/moi/agenda", headers=entete(token), json={
@@ -734,10 +743,10 @@ class LLMQuiNeSaitPas(FauxLLM):
 def test_base_de_connaissances(api):
     admin = connecter(api, "admin@test.ma", "admin-test")
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": "Cabinet Savoir", "email": "savoir@test.ma", "mot_de_passe": "secret7"})
+        "nom": "Cabinet Savoir", "email": "savoir@test.ma", "mot_de_passe": "secret7-ok"})
     client_id = r.json()["id"]
     api.patch(f"/api/admin/clients/{client_id}", headers=entete(admin), json={"demo_publique": True})
-    token = connecter(api, "savoir@test.ma", "secret7")
+    token = connecter(api, "savoir@test.ma", "secret7-ok")
 
     f = api.post("/api/moi/connaissances", headers=entete(token), json={
         "titre": "Parking", "contenu": "Un parking payant se trouve à 50 mètres, rue Ibnou Mounir."}).json()
@@ -792,7 +801,7 @@ def test_base_de_connaissances(api):
     assert "3000" in trouve[0]["passage"]
 
     # isolation : un autre client ne voit pas ces fiches
-    autre = connecter(api, "atlas@test.ma", "secret1")
+    autre = connecter(api, "atlas@test.ma", "secret1-ok")
     assert api.get("/api/moi/connaissances", headers=entete(autre)).json() == []
 
 
@@ -800,7 +809,7 @@ def test_base_de_connaissances(api):
 def _client_web(api, email, **champs):
     admin = connecter(api, "admin@test.ma", "admin-test")
     r = api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9"})
+        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9-ok"})
     cid = r.json()["id"]
     api.patch(f"/api/admin/clients/{cid}", headers=entete(admin), json={"demo_publique": True, **champs})
     return cid
@@ -888,7 +897,7 @@ def test_parametres_notifications_et_securite(api, monkeypatch):
     from app.config import reglages
 
     cid = _client_web(api, "notif@test.ma")
-    token = connecter(api, "notif@test.ma", "secret9")
+    token = connecter(api, "notif@test.ma", "secret9-ok")
     h = entete(token)
 
     p = api.get("/api/moi/parametres", headers=h).json()
@@ -935,7 +944,7 @@ def test_parametres_notifications_et_securite(api, monkeypatch):
     assert api.post("/api/moi/parametres/mot-de-passe", headers=h,
                     json={"ancien": "faux", "nouveau": "nouveau-mdp-1"}).status_code == 400
     assert api.post("/api/moi/parametres/mot-de-passe", headers=h,
-                    json={"ancien": "secret9", "nouveau": "nouveau-mdp-1"}).status_code == 204
+                    json={"ancien": "secret9-ok", "nouveau": "nouveau-mdp-1"}).status_code == 204
     connecter(api, "notif@test.ma", "nouveau-mdp-1")
 
     # trop d'essais de connexion ratés : blocage temporaire
@@ -1054,8 +1063,8 @@ def test_apprendre_du_site_web(api, monkeypatch):
 def _compte_client(api, email, mode="les_deux"):
     admin = connecter(api, "admin@test.ma", "admin-test")
     api.post("/api/admin/clients", headers=entete(admin), json={
-        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9", "mode": mode})
-    return email, "secret9"
+        "nom": email.split("@")[0].title(), "email": email, "mot_de_passe": "secret9-ok", "mode": mode})
+    return email, "secret9-ok"
 
 
 def test_contacts_avec_informations_et_resultat(api):
@@ -1091,3 +1100,78 @@ def test_admin_ouvre_espace_client(api):
     assert api.get("/api/moi", headers=entete(r.json()["token"])).json()["email"] == email
     client = entete(connecter(api, email, mdp))
     assert api.post(f"/api/admin/clients/{cid}/ouvrir", headers=client).status_code == 403
+
+
+# ------------------------------------------------------------ sécurité
+def test_securite_secrets_par_defaut(api, monkeypatch):
+    import jwt
+    from app.config import reglages, CLES_EXEMPLE
+    # la clé de signature n'est jamais une valeur d'exemple : un jeton forgé avec est refusé
+    assert reglages.cle_secrete not in CLES_EXEMPLE and len(reglages.cle_secrete) >= 16
+    for cle in ("change-moi-en-production", "remplace-par-une-longue-chaine-aleatoire"):
+        faux = jwt.encode({"sub": "admin", "role": "admin", "exp": 4102444800}, cle, algorithm="HS256")
+        assert api.get("/api/admin/clients", headers=entete(faux)).status_code == 401
+
+    # administration fermée tant que le mot de passe est celui de l'exemple
+    monkeypatch.setattr(reglages, "admin_mot_de_passe", "un-mot-de-passe-solide")
+    r = api.post("/api/auth/connexion", json={"email": "admin@test.ma", "mot_de_passe": "un-mot-de-passe-solide"})
+    assert r.status_code == 403 and "ADMIN_MOT_DE_PASSE" in r.json()["detail"]
+    monkeypatch.setattr(reglages, "admin_mot_de_passe", "admin")
+    assert api.post("/api/auth/connexion", json={"email": "admin@test.ma", "mot_de_passe": "admin"}).status_code == 403
+
+    # routes d'Asterisk : avec la clé d'exemple, jamais à travers un tunnel
+    monkeypatch.setattr(reglages, "cle_interne", "cle-asterisk-a-changer")
+    url = "/interne/preparer-appel?numero=212500000000&cle=cle-asterisk-a-changer"
+    assert api.get(url, headers={"cf-connecting-ip": "41.250.1.2"}).status_code == 403
+    assert api.get(url).status_code == 200                     # depuis la machine elle-même
+
+
+def test_securite_connexion_et_mots_de_passe(api):
+    admin = entete(connecter(api, "admin@test.ma", "admin-test"))
+    r = api.post("/api/admin/clients", headers=admin, json={"nom": "Court", "email": "court@test.ma", "mot_de_passe": "1234567"})
+    assert r.status_code == 422                                # 8 caractères minimum
+    _compte_client(api, "brute@test.ma")
+    # 5 échecs depuis une adresse -> bloquée ; une autre adresse (derrière le tunnel) ne l'est pas
+    for _ in range(5):
+        api.post("/api/auth/connexion", headers={"cf-connecting-ip": "1.1.1.1"},
+                 json={"email": "brute@test.ma", "mot_de_passe": "mauvais-mdp"})
+    assert api.post("/api/auth/connexion", headers={"cf-connecting-ip": "1.1.1.1"},
+                    json={"email": "brute@test.ma", "mot_de_passe": "secret9-ok"}).status_code == 429
+    assert api.post("/api/auth/connexion", headers={"cf-connecting-ip": "2.2.2.2"},
+                    json={"email": "brute@test.ma", "mot_de_passe": "secret9-ok"}).status_code == 200
+    # un très long mot de passe ne fait pas planter la connexion
+    assert api.post("/api/auth/connexion", json={"email": "brute@test.ma", "mot_de_passe": "é" * 150}).status_code == 401
+
+
+def test_securite_isolation_entre_clients(api):
+    """Un client ne peut ni lire ni modifier les données d'un autre, ni accéder à l'administration."""
+    a = entete(connecter(api, *_compte_client(api, "isol-a@test.ma")))
+    b = entete(connecter(api, *_compte_client(api, "isol-b@test.ma")))
+    fiche = api.post("/api/moi/connaissances", headers=a, json={"titre": "Privé", "contenu": "Code du coffre : 1234"}).json()
+    contact = api.post("/api/moi/contacts", headers=a, json=[{"nom": "Client de A", "numero": "0611111111"}]).json()[0]
+    assert api.put(f"/api/moi/connaissances/{fiche['id']}", headers=b, json={"titre": "x", "contenu": "y"}).status_code == 404
+    assert api.delete(f"/api/moi/connaissances/{fiche['id']}", headers=b).status_code == 404
+    assert api.delete(f"/api/moi/contacts/{contact['id']}", headers=b).status_code == 404
+    assert all(f["titre"] != "Privé" for f in api.get("/api/moi/connaissances", headers=b).json())
+    assert api.get("/api/admin/clients", headers=b).status_code == 403
+    assert api.get("/api/moi/connaissances").status_code == 401
+
+
+def test_securite_en_tetes_et_exports(api):
+    r = api.get("/")
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert "Administration" not in r.text                     # l'administration n'est pas annoncée au public
+    from app.routes.statistiques import _cellule
+    assert _cellule("=HYPERLINK(\"http://pirate\")") == "'=HYPERLINK(\"http://pirate\")"
+    assert _cellule("+212600000000") == "'+212600000000" and _cellule("Bonjour") == "Bonjour" and _cellule(42) == 42
+
+
+def test_securite_demo_limitee_par_visiteur(api):
+    from app.routes import web
+    cid = _client_web(api, "limite@test.ma")
+    for _ in range(12):
+        web._appels_par_heure.noter("testclient")
+    with api.websocket_connect(f"/ws/appel?client_id={cid}") as ws:
+        ev = ws.receive_json()
+    assert ev["type"] == "erreur" and "une heure" in ev["message"]

@@ -13,6 +13,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+
+from .protection import CSP, EN_TETES_SECURITE
 from fastapi.staticfiles import StaticFiles
 
 from .config import reglages
@@ -67,8 +69,11 @@ TABLEAU = Path(__file__).parent.parent / "dashboard"
 async def pages_toujours_a_jour(request, call_next):
     """Les pages HTML ne sont jamais gardées en cache : après une mise à jour, tout le monde voit la nouvelle version."""
     reponse = await call_next(request)
+    for nom, valeur in EN_TETES_SECURITE.items():
+        reponse.headers.setdefault(nom, valeur)
     if reponse.headers.get("content-type", "").startswith("text/html"):
         reponse.headers["Cache-Control"] = "no-cache"
+        reponse.headers["Content-Security-Policy"] = CSP
     return reponse
 
 

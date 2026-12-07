@@ -133,12 +133,20 @@ def statistiques_detaillees(jours: int = Query(30, ge=1, le=365), client: Client
     )
 
 
+def _cellule(valeur):
+    """Un texte qui commence par = + - @ serait exécuté comme une formule par Excel (injection de formule) :
+    les résumés et les noms viennent en partie des appelants, on les neutralise."""
+    if isinstance(valeur, str) and valeur[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + valeur
+    return valeur
+
+
 def _csv(nom: str, entetes: list[str], lignes: list[list]) -> Response:
     """CSV lisible directement par Excel (séparateur « ; », encodage UTF-8 avec BOM)."""
     tampon = io.StringIO()
     ecrivain = csv.writer(tampon, delimiter=";")
     ecrivain.writerow(entetes)
-    ecrivain.writerows(lignes)
+    ecrivain.writerows([[_cellule(v) for v in ligne] for ligne in lignes])
     return Response("﻿" + tampon.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{nom}"'})
 

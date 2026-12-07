@@ -15,13 +15,17 @@ from .models import Client
 _bearer = HTTPBearer(auto_error=False)
 
 
+def _octets(mot_de_passe: str) -> bytes:
+    return mot_de_passe.encode()[:72]          # bcrypt ne prend en compte que les 72 premiers octets
+
+
 def hasher(mot_de_passe: str) -> str:
-    return bcrypt.hashpw(mot_de_passe.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(_octets(mot_de_passe), bcrypt.gensalt()).decode()
 
 
 def verifier(mot_de_passe: str, hash_: str) -> bool:
     try:
-        return bcrypt.checkpw(mot_de_passe.encode(), hash_.encode())
+        return bcrypt.checkpw(_octets(mot_de_passe), hash_.encode())
     except ValueError:
         return False
 

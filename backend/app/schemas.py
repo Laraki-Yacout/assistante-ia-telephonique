@@ -9,8 +9,8 @@ Mode = Literal["reception", "appels", "les_deux"]
 
 
 class Connexion(BaseModel):
-    email: str
-    mot_de_passe: str
+    email: str = Field(max_length=254)
+    mot_de_passe: str = Field(max_length=200)
 
 
 class Jeton(BaseModel):
@@ -19,9 +19,9 @@ class Jeton(BaseModel):
 
 
 class ClientCreation(BaseModel):
-    nom: str
-    email: str
-    mot_de_passe: str = Field(min_length=6)
+    nom: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=254)
+    mot_de_passe: str = Field(min_length=8, max_length=72)     # bcrypt ne lit que 72 octets
     numero_telephone: str | None = None
     mode: Mode = "reception"
 
@@ -34,7 +34,7 @@ class ClientModif(BaseModel):
     numero_telephone: str | None = None
     mode: Mode | None = None
     actif: bool | None = None
-    mot_de_passe: str | None = Field(default=None, min_length=6)
+    mot_de_passe: str | None = Field(default=None, min_length=8, max_length=72)
     scenario: str | None = None
     premiere_phrase: str | None = None
     scenario_sortant: str | None = None

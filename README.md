@@ -91,7 +91,7 @@ voir [docs/PROMPTS.md](docs/PROMPTS.md).
 - **Données** : SQLite / PostgreSQL, recherche BM25 maison, statistiques et exports CSV
 - **Intégrations** : Google Agenda (compte de service), SMTP, bot Telegram
 - **Front** : HTML/JS sans framework, AudioWorklet (micro 16 kHz), graphiques SVG
-- **Qualité** : 22 tests automatiques (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
+- **Qualité** : 28 tests automatiques (dont 5 de sécurité) (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
 
 ## Essayer en 2 minutes
 
@@ -137,6 +137,12 @@ backend/dashboard/   tableau de bord, page de démo, module d'appel navigateur
 backend/tests/       tests de bout en bout
 asterisk/            configuration Asterisk
 ```
+
+## Sécurité
+
+Mots de passe chiffrés (bcrypt), blocage des essais en série, isolation stricte entre clients, en-têtes de sécurité (CSP),
+protection contre la falsification de requêtes internes (SSRF) et les formules piégées dans les exports.
+Aucune faille connue dans les dépendances (pip-audit). Détails et points de vigilance : [docs/SECURITE.md](docs/SECURITE.md).
 
 ## Tests
 

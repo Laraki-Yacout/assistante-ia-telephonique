@@ -8,22 +8,31 @@
 import hmac
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import reglages
+from ..config import cle_interne_par_defaut, reglages
+from ..protection import vient_de_cette_machine
 from ..conversation import normaliser_numero
 from ..database import get_db
 from ..models import Appel, Client
 from ..telephonie import sortants
 
-router = APIRouter(prefix="/interne", tags=["interne"], include_in_schema=False)
+def _reseau_autorise(request: Request):
+    """Tant que CLE_INTERNE a sa valeur d'exemple (connue de tous), ces routes ne répondent qu'à la machine
+    elle-même : jamais à travers internet ou un tunnel."""
+    if cle_interne_par_defaut() and not vient_de_cette_machine(request):
+        raise HTTPException(403, "Clé interne invalide")
+
+
+router = APIRouter(prefix="/interne", tags=["interne"], include_in_schema=False,
+                   dependencies=[Depends(_reseau_autorise)])
 
 
 def _verifier_cle(cle: str):
-    if not hmac.compare_digest(cle, reglages.cle_interne):
+    if not hmac.compare_digest(cle.encode(), reglages.cle_interne.encode()):
         raise HTTPException(403, "Clé interne invalide")
 
 
