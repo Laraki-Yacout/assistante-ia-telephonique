@@ -43,7 +43,7 @@ class AppelIA {
 
   _rappel(nom, ...args) { if (this.rappels[nom]) this.rappels[nom](...args); }
 
-  async demarrer({ clientId, type = "reception", nom = "", casque = false, token = "" }) {
+  async demarrer({ clientId, type = "reception", nom = "", casque = false, ticket = "" }) {
     if (!navigator.mediaDevices || !window.AudioWorkletNode) {
       throw new Error("Ce navigateur ne permet pas l'appel vocal. Utilise Chrome, Edge ou Firefox récent.");
     }
@@ -66,7 +66,7 @@ class AppelIA {
     this.capture.port.onmessage = (e) => { if (this.ws && this.ws.readyState === 1) this.ws.send(e.data); };
     this.lecture = this.ctx.currentTime;
 
-    const params = new URLSearchParams({ client_id: clientId, type, nom, casque: casque ? "true" : "false", token });
+    const params = new URLSearchParams({ client_id: clientId, type, nom, casque: casque ? "true" : "false", ticket });
     const proto = location.protocol === "https:" ? "wss" : "ws";
     this.ws = new WebSocket(`${proto}://${location.host}/ws/appel?${params}`);
     this.ws.binaryType = "arraybuffer";

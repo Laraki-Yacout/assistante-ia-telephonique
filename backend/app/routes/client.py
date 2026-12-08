@@ -16,6 +16,7 @@ from ..conversation import (Contexte, prompt_systeme, lire_actions, lire_issue, 
 from ..database import get_db
 from ..models import Appel, Client, Contact
 from .. import connaissances, site_web
+from ..protection import Limiteur, tickets_appel
 from pydantic import BaseModel, Field
 from ..agenda import google
 from ..agenda import service as agenda
@@ -37,6 +38,25 @@ def exiger_appels_sortants(client: Client = Depends(client_connecte)) -> Client:
 
 
 # ------------------------------------------------------------ compte et scénarios
+def _limite(maximum: int, fenetre: float, quoi: str):
+    """Limite par client des actions qui coûtent (appels à l'IA, synthèse vocale, lecture de sites) :
+    un compte volé ou un script ne peut pas épuiser les quotas gratuits de toute la plateforme."""
+    limiteur = Limiteur(maximum, fenetre)
+
+    def verifier(client: Client = Depends(client_connecte)):
+        cle = str(client.id)
+        if limiteur.atteint(cle):
+            raise HTTPException(429, f"Trop de {quoi} en peu de temps. Réessaie dans quelques minutes.")
+        limiteur.noter(cle)
+    verifier.limiteur = limiteur
+    return verifier
+
+
+LIMITE_TESTS = _limite(40, 300, "messages de test")
+LIMITE_VOIX = _limite(30, 300, "écoutes de voix")
+LIMITE_IMPORTS = _limite(30, 3600, "imports")
+
+
 @router.get("", response_model=ClientSortie)
 def mon_compte(client: Client = Depends(client_connecte)):
     return client
@@ -51,7 +71,7 @@ def modifier_scenario(donnees: ScenarioModif, client: Client = Depends(client_co
     return client
 
 
-@router.post("/tester", response_model=ReponseTest)
+@router.post("/tester", response_model=ReponseTest, dependencies=[Depends(LIMITE_TESTS)])
 async def tester_scenario(donnees: TestScenario, client: Client = Depends(client_connecte)):
     """Simule un appel au clavier pour tester un scénario sans téléphone."""
     if donnees.type == "sortant":
@@ -88,12 +108,18 @@ async def tester_scenario(donnees: TestScenario, client: Client = Depends(client
 
 
 # ------------------------------------------------------------ voix
+@router.post("/ticket-appel")
+def ticket_appel(client: Client = Depends(client_connecte)):
+    """Ticket à usage unique pour tester son assistante en appel vocal depuis son espace."""
+    return {"ticket": tickets_appel.creer(client.id)}
+
+
 @router.get("/voix", response_model=list[Voix])
 def voix_disponibles(client: Client = Depends(client_connecte)):
     return [Voix(id=i, nom=n) for i, n in fabrique.voix_disponibles()]
 
 
-@router.post("/voix/apercu")
+@router.post("/voix/apercu", dependencies=[Depends(LIMITE_VOIX)])
 async def apercu_voix(donnees: ApercuVoix, client: Client = Depends(client_connecte)):
     """Fait entendre une voix dans le tableau de bord (fichier WAV)."""
     texte = donnees.texte.strip() or client.premiere_phrase
@@ -149,7 +175,8 @@ def supprimer_connaissance(fiche_id: int, client: Client = Depends(client_connec
     connaissances.invalider(client.id)
 
 
-@router.post("/connaissances/importer", response_model=ConnaissanceSortie, status_code=201)
+@router.post("/connaissances/importer", response_model=ConnaissanceSortie, status_code=201,
+             dependencies=[Depends(LIMITE_IMPORTS)])
 async def importer_document(fichier: UploadFile = File(...), client: Client = Depends(client_connecte),
                             db: Session = Depends(get_db)):
     """Importe un document (.txt, .md ou .pdf) : il est découpé en passages et devient cherchable."""
@@ -182,7 +209,8 @@ class ImportSite(BaseModel):
     url: str = Field(min_length=4, max_length=500)
 
 
-@router.post("/connaissances/importer-site", response_model=list[ConnaissanceSortie], status_code=201)
+@router.post("/connaissances/importer-site", response_model=list[ConnaissanceSortie], status_code=201,
+             dependencies=[Depends(LIMITE_IMPORTS)])
 async def importer_site(donnees: ImportSite, client: Client = Depends(client_connecte),
                         db: Session = Depends(get_db)):
     """L'assistante lit le site de l'entreprise : chaque page utile devient une fiche."""

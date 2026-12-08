@@ -111,6 +111,10 @@ async def demarrer_session(uuid: str, conn, interruption: bool | None = None, du
     log.info("Appel %s terminé", uuid)
 
 
+
+MAX_RESERVATIONS_PAR_APPEL = 3
+MAX_QUESTIONS_PAR_APPEL = 5
+
 class SessionAppel:
     def __init__(self, conn, appel_id: int, scenario: str, premiere_phrase: str,
                  contact_id: int | None = None, vocabulaire: str = "", voix: str | None = None,
@@ -125,6 +129,9 @@ class SessionAppel:
         self.client_id = client_id
         self.source = source
         self.a_reserve = False
+        # garde-fous si un appelant manipule l'IA par la parole : nombre d'actions limité par appel
+        self.nb_reservations = 0
+        self.nb_questions = 0
         self.transfert: str | None = None        # numéro vers lequel transférer l'appel
         self.agenda_client_id = agenda_client_id
         self.rdv_lie_id = rdv_lie_id
@@ -324,7 +331,8 @@ class SessionAppel:
         for action in actions:
             if action.strip().upper().startswith("QUESTION") and self.client_id is not None:
                 question = action.split(":", 1)[1].strip() if ":" in action else ""
-                if question:
+                if question and self.nb_questions < MAX_QUESTIONS_PAR_APPEL:
+                    self.nb_questions += 1
                     with SessionLocale() as db:
                         db.add(QuestionSansReponse(client_id=self.client_id, appel_id=self.appel_id,
                                                    question=question[:1000]))
@@ -345,6 +353,13 @@ class SessionAppel:
             elif code == "ANNULER_RDV" and self.rdv_lie_id:
                 res = await asyncio.to_thread(agenda.annuler, self.rdv_lie_id, "client", self.a_reserve)
             elif self.agenda_client_id and (rdv := agenda.lire_action_rdv(action)) is not None:
+                if self.nb_reservations >= MAX_RESERVATIONS_PAR_APPEL:
+                    log.warning("Appel %s : trop de réservations demandées, ignorée", self.appel_id)
+                    self.historique.append(("systeme", "Limite atteinte : une seule personne ne peut pas réserver "
+                                                       "plus de rendez-vous pendant cet appel. Dis-le poliment."))
+                    a_corriger = True
+                    continue
+                self.nb_reservations += 1
                 res = await asyncio.to_thread(agenda.reserver, self.agenda_client_id, rdv["debut"], rdv["nom"],
                                               rdv["telephone"], rdv["motif"], self.appel_id, self.source)
                 self.a_reserve = self.a_reserve or res.ok

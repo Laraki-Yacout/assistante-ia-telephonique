@@ -53,6 +53,68 @@ class Limiteur:
         self._evenements.clear()
 
 
+class LimiteTaille:
+    """Refuse les requêtes trop grosses (12 Mo), même envoyées par morceaux : sans ça, un seul envoi
+    de plusieurs gigaoctets pourrait remplir la mémoire du serveur."""
+
+    def __init__(self, app, maximum: int = 12 * 1024 * 1024):
+        self.app, self.maximum = app, maximum
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        longueur = dict(scope.get("headers", [])).get(b"content-length")
+        if longueur and longueur.isdigit() and int(longueur) > self.maximum:
+            return await self._refuser(send)
+        recu = 0
+
+        async def recevoir():
+            nonlocal recu
+            message = await receive()
+            if message["type"] == "http.request":
+                recu += len(message.get("body", b""))
+                if recu > self.maximum:
+                    raise TropGros()
+            return message
+        try:
+            await self.app(scope, recevoir, send)
+        except TropGros:
+            await self._refuser(send)
+
+    @staticmethod
+    async def _refuser(send):
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json")]})
+        await send({"type": "http.response.body", "body": b'{"detail":"Envoi trop volumineux (12 Mo maximum)"}'})
+
+
+class TropGros(Exception):
+    pass
+
+
+class Tickets:
+    """Tickets d'appel à usage unique (60 s). Le jeton de connexion ne passe jamais dans une adresse
+    (les adresses finissent dans les journaux du serveur et l'historique du navigateur)."""
+
+    def __init__(self, duree: float = 60):
+        self.duree, self._tickets = duree, {}
+
+    def creer(self, client_id: int) -> str:
+        import secrets
+        maintenant = time.monotonic()
+        self._tickets = {t: v for t, v in self._tickets.items() if v[1] > maintenant}
+        ticket = secrets.token_urlsafe(24)
+        self._tickets[ticket] = (client_id, maintenant + self.duree)
+        return ticket
+
+    def utiliser(self, ticket: str) -> int | None:
+        valeur = self._tickets.pop(ticket, None)
+        return valeur[0] if valeur and valeur[1] > time.monotonic() else None
+
+
+tickets_appel = Tickets()
+
+
 # Politique de sécurité du contenu : pas de script ni de ressource venant d'un autre site,
 # pas d'affichage de la plateforme dans le cadre d'un autre site (clickjacking).
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; "

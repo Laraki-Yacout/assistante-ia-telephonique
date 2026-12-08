@@ -1,6 +1,7 @@
 """Appels depuis le navigateur et page de démo publique."""
 
 import logging
+import re
 import uuid as uuid_mod
 
 from fastapi import APIRouter, Depends, WebSocket
@@ -8,11 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import reglages
-from ..protection import Limiteur, ip_client
+from ..protection import Limiteur, ip_client, tickets_appel
 from ..database import SessionLocale, get_db
 from ..models import Appel, Client
 from ..schemas import ClientDemo
-from ..securite import decoder_jeton
 from ..telephonie.session_appel import demarrer_session
 from ..telephonie.web import ConnexionWeb
 
@@ -33,7 +33,7 @@ def clients_demo(db: Session = Depends(get_db)):
 
 @router.websocket("/ws/appel")
 async def appel_navigateur(ws: WebSocket, client_id: int, type: str = "reception", nom: str = "",
-                           casque: bool = False, token: str = ""):
+                           casque: bool = False, ticket: str = ""):
     """Un appel complet depuis le navigateur.
     Autorisé si l'assistante est en démo publique, ou si c'est le client connecté (test depuis son espace)."""
     global _appels_en_cours
@@ -42,8 +42,7 @@ async def appel_navigateur(ws: WebSocket, client_id: int, type: str = "reception
 
     with SessionLocale() as db:
         client = db.get(Client, client_id)
-        jeton = decoder_jeton(token) if token else None
-        proprietaire = bool(jeton and jeton.get("role") == "client" and jeton.get("sub") == str(client_id))
+        proprietaire = bool(ticket) and tickets_appel.utiliser(ticket) == client_id
         if client is None or not client.actif or not (client.demo_publique or proprietaire):
             await conn.notifier({"type": "erreur", "message": "Cette assistante n'est pas disponible."})
             await conn.fermer()
@@ -67,7 +66,7 @@ async def appel_navigateur(ws: WebSocket, client_id: int, type: str = "reception
 
         # sens de l'appel selon ce que fait l'assistante
         sortant = (type == "sortant" and client.appelle) or not client.recoit
-        nom = nom.strip()[:60]
+        nom = re.sub(r"[\x00-\x1f\x7f<>]", " ", nom).strip()[:60]     # pas de saut de ligne ni de balise
         appel = Appel(uuid=str(uuid_mod.uuid4()), client_id=client.id,
                       direction="sortant" if sortant else "entrant",
                       numero_appelant=f"Navigateur{f' ({nom})' if nom else ''}")

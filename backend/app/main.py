@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
-from .protection import CSP, EN_TETES_SECURITE
+from .protection import CSP, EN_TETES_SECURITE, LimiteTaille
 from fastapi.staticfiles import StaticFiles
 
 from .config import reglages
@@ -46,7 +46,10 @@ async def cycle_de_vie(app: FastAPI):
         pass
 
 
-app = FastAPI(title="Plateforme IA téléphonique", lifespan=cycle_de_vie)
+app = FastAPI(title="Plateforme IA téléphonique", lifespan=cycle_de_vie,
+              # la carte complète de l'API n'est pas offerte aux visiteurs (DOCS_API=true pour l'afficher)
+              docs_url="/docs" if reglages.docs_api else None, redoc_url=None,
+              openapi_url="/openapi.json" if reglages.docs_api else None)
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(client.router)
@@ -63,6 +66,9 @@ def sante():
 
 # Tableau de bord (fichiers statiques), à monter en dernier
 TABLEAU = Path(__file__).parent.parent / "dashboard"
+
+
+app.add_middleware(LimiteTaille)
 
 
 @app.middleware("http")

@@ -1,7 +1,8 @@
 # Sécurité
 
-Audit réalisé sur la plateforme. Il a combiné une relecture du code, l'outil d'analyse Bandit,
-pip-audit pour les failles connues des dépendances, et des tests automatiques qui attaquent la plateforme.
+Audit réalisé en deux temps :
+1. relecture du code, analyse automatique (Bandit) et recherche de failles connues dans les dépendances (pip-audit) ;
+2. test d'intrusion : un script a attaqué une copie de la plateforme en marche, puis un navigateur a tenté des injections de code.
 
 ## Résultat
 
@@ -9,7 +10,27 @@ pip-audit pour les failles connues des dépendances, et des tests automatiques q
 |---|---|
 | Failles connues dans les dépendances (pip-audit) | aucune |
 | Analyse du code (Bandit) | aucune faille grave ; 2 alertes moyennes examinées, corrigées ou sans risque |
-| Tests de sécurité automatiques | 5 tests, tous réussis (28 tests au total) |
+| Tests de sécurité automatiques | 6 tests, tous réussis (29 tests au total) |
+| Test d'intrusion | 19 attaques essayées, toutes bloquées (détail ci-dessous) |
+
+## Test d'intrusion
+
+| Attaque essayée | Résultat |
+|---|---|
+| Jeton falsifié : signature « none », clés d'exemple, signature modifiée | bloquée (401) |
+| Modifier son rôle en « admin » dans son propre jeton | bloquée |
+| Client qui appelle l'administration ou ouvre l'espace d'un autre | bloquée (403) |
+| Force brute sur le mot de passe admin | bloquée après 5 essais (429). Le vrai admin peut toujours se connecter depuis une autre adresse |
+| Injection SQL dans la connexion | bloquée |
+| Deviner quels comptes existent grâce au temps de réponse | bloquée (même durée : 0,24 s) |
+| Lire les appels, annuler les rendez-vous, traiter les questions d'un autre client | bloquée (404) |
+| Télécharger `.env`, la base, le code, `.git` ou la documentation de l'API | bloquée (rien d'accessible) |
+| Utiliser les routes d'Asterisk sans la clé | bloquée (403) |
+| Saturer la mémoire avec un envoi de 50 Mo, ou de 14 Mo par morceaux | bloquée (refusé à 12 Mo) |
+| SSRF : 11 adresses internes (127.0.0.1, ::1, 169.254.169.254, IP en décimal, file://…) | toutes refusées |
+| XSS stocké dans un contact, une fiche, le nom de l'assistante | aucun code exécuté dans le navigateur |
+| Formule piégée dans l'export Excel | neutralisée |
+| Mot de passe de 10 000 caractères | refusé sans planter |
 
 ## Ce qui protège la plateforme
 
@@ -27,7 +48,12 @@ pip-audit pour les failles connues des dépendances, et des tests automatiques q
 | « Apprendre de mon site » détourné vers le réseau interne (SSRF) | Adresses internes refusées, chaque redirection revérifiée, pages limitées à 2 Mo |
 | Formules piégées dans les exports Excel | Les cellules qui commencent par `=`, `+`, `-` ou `@` sont neutralisées |
 | Abus de la page de démo publique | 3 appels en même temps au total, 1 par visiteur, 12 par heure et par visiteur, 3 minutes maximum |
-| Fichiers trop gros | Import limité à 10 Mo |
+| Fichiers trop gros | Toute requête limitée à 12 Mo, import de fichier à 10 Mo |
+| Jeton de connexion visible dans les journaux | L'appel vocal de test utilise un ticket à usage unique valable 60 s, jamais le jeton |
+| Épuiser les quotas gratuits d'IA | Par client : 40 messages de test et 30 écoutes de voix par 5 min, 30 imports par heure |
+| Appelant qui manipule l'IA pour réserver ou spammer | 3 réservations et 5 questions maximum par appel |
+| Carte complète de l'API offerte aux attaquants | `/docs` désactivé (à activer avec `DOCS_API=true`) |
+| Deviner un code de liaison Telegram | Code de 40 bits signé avec la clé secrète |
 | Secrets publiés par erreur | `.env`, `google.json`, `.cle_secrete` et les bases de données sont exclus de Git |
 | Injection SQL | Toutes les requêtes passent par l'ORM SQLAlchemy, aucune requête construite à la main |
 

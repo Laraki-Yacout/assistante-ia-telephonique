@@ -6,6 +6,7 @@
 """
 
 import hashlib
+import hmac
 import json
 import logging
 import smtplib
@@ -67,7 +68,8 @@ def nom_du_bot() -> str:
 
 def code_liaison(client_id: int) -> str:
     """Code à envoyer au bot pour relier son Telegram (propre à chaque client)."""
-    empreinte = hashlib.sha256(f"{reglages.cle_secrete}-{client_id}".encode()).hexdigest()[:6].upper()
+    empreinte = hmac.new(reglages.cle_secrete.encode(), f"telegram-{client_id}".encode(),
+                         hashlib.sha256).hexdigest()[:10].upper()
     return f"LIER-{client_id}-{empreinte}"
 
 

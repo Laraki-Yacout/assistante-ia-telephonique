@@ -1124,8 +1124,9 @@ function basculerAppelVocal() {
     },
   });
   $("boutonVocal").textContent = "Raccrocher";
-  appelVocal.demarrer({ clientId: compte.id, type: $("typeTest").value,
-                       nom: $("typeTest").value === "sortant" ? "Karim" : "", token })
+  api("/api/moi/ticket-appel", { method:"POST" }).then(({ ticket }) =>
+    appelVocal.demarrer({ clientId: compte.id, type: $("typeTest").value,
+                         nom: $("typeTest").value === "sortant" ? "Karim" : "", ticket }))
     .catch((err) => {
       $("etatVocal").textContent = "⚠️ " + (err.name === "NotAllowedError" ? "Autorise le micro pour parler à l'assistante." : err.message);
       appelVocal && appelVocal._terminer();

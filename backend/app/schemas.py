@@ -74,10 +74,10 @@ class ClientSortie(BaseModel):
 
 
 class ScenarioModif(BaseModel):
-    scenario: str | None = Field(default=None, min_length=10)
-    premiere_phrase: str | None = Field(default=None, min_length=2)
-    scenario_sortant: str | None = Field(default=None, min_length=10)
-    premiere_phrase_sortante: str | None = Field(default=None, min_length=2)
+    scenario: str | None = Field(default=None, min_length=10, max_length=20_000)
+    premiere_phrase: str | None = Field(default=None, min_length=2, max_length=500)
+    scenario_sortant: str | None = Field(default=None, min_length=10, max_length=20_000)
+    premiere_phrase_sortante: str | None = Field(default=None, min_length=2, max_length=500)
     vocabulaire: str | None = Field(default=None, max_length=2000)
     voix: str | None = Field(default=None, max_length=100)
     nom_assistante: str | None = Field(default=None, min_length=1, max_length=60)
@@ -91,8 +91,8 @@ class CampagneModif(BaseModel):
 
 
 class ContactCreation(BaseModel):
-    nom: str = ""
-    numero: str
+    nom: str = Field(default="", max_length=120)
+    numero: str = Field(max_length=30)
     details: str = Field(default="", max_length=2000)
 
 

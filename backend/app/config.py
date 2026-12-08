@@ -16,6 +16,7 @@ class Reglages(BaseSettings):
     # Sécurité
     cle_secrete: str = "change-moi-en-production"
     duree_token_heures: int = 24
+    docs_api: bool = False                  # true : documentation de l'API visible sur /docs
     admin_email: str = "admin@exemple.com"
     admin_mot_de_passe: str = "admin"
     cle_interne: str = "cle-asterisk-a-changer"   # partagée avec Asterisk

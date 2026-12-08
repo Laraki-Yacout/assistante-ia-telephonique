@@ -10,7 +10,7 @@ from ..database import get_db
 from ..models import Client
 from ..schemas import Connexion, Jeton
 from ..protection import Limiteur, ip_client
-from ..securite import creer_jeton, verifier
+from ..securite import creer_jeton, hasher, verifier
 
 router = APIRouter(prefix="/api/auth", tags=["connexion"])
 
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api/auth", tags=["connexion"])
 ECHECS_MAX, FENETRE = 5, 600
 _echecs = Limiteur(ECHECS_MAX, FENETRE)
 log = logging.getLogger("securite")
+_HASH_FACTICE = hasher("mot-de-passe-factice-pour-egaliser-le-temps")
 
 
 @router.post("/connexion", response_model=Jeton)
@@ -48,7 +49,10 @@ def _connecter(email: str, donnees: Connexion, db: Session) -> Jeton:
         return Jeton(token=creer_jeton("admin", "admin"), role="admin")
 
     client = db.scalar(select(Client).where(Client.email == email))
-    if client is None or not verifier(donnees.mot_de_passe, client.mot_de_passe_hash):
+    if client is None:
+        verifier(donnees.mot_de_passe, _HASH_FACTICE)     # même durée de réponse : on ne devine pas les comptes
+        raise HTTPException(401, "Email ou mot de passe incorrect")
+    if not verifier(donnees.mot_de_passe, client.mot_de_passe_hash):
         raise HTTPException(401, "Email ou mot de passe incorrect")
     if not client.actif:
         raise HTTPException(403, "Compte désactivé")

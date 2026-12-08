@@ -82,9 +82,11 @@ def api():
 @pytest.fixture(autouse=True)
 def _limites_remises_a_zero():
     """Chaque test repart avec des compteurs vides (limites de connexion et d'appels de démo)."""
-    from app.routes import auth, web
+    from app.routes import auth, client, web
     auth._echecs.vider()
     web._appels_par_heure.vider()
+    for limite in (client.LIMITE_TESTS, client.LIMITE_VOIX, client.LIMITE_IMPORTS):
+        limite.limiteur.vider()
     yield
 
 
@@ -1175,3 +1177,27 @@ def test_securite_demo_limitee_par_visiteur(api):
     with api.websocket_connect(f"/ws/appel?client_id={cid}") as ws:
         ev = ws.receive_json()
     assert ev["type"] == "erreur" and "une heure" in ev["message"]
+
+
+
+def test_securite_attaques_supplementaires(api):
+    """Tickets d'appel à usage unique, documentation cachée, envois énormes, limites par appel."""
+    from app.protection import tickets_appel
+    cid = _client_web(api, "ticket@test.ma")
+    with SessionLocale() as db:
+        c = db.get(Client, cid)
+        c.demo_publique = False
+        db.commit()
+    with api.websocket_connect(f"/ws/appel?client_id={cid}&ticket=invente") as ws:
+        assert ws.receive_json()["type"] == "erreur"                      # assistante privée, faux ticket
+    ticket = tickets_appel.creer(cid)
+    assert tickets_appel.utiliser(ticket) == cid and tickets_appel.utiliser(ticket) is None   # usage unique
+    h = entete(connecter(api, "ticket@test.ma", "secret9-ok"))
+    assert "ticket" in api.post("/api/moi/ticket-appel", headers=h).json()
+    assert api.get("/docs").status_code == 404 and api.get("/openapi.json").status_code == 404
+    gros = "x" * (13 * 1024 * 1024)
+    assert api.post("/api/moi/connaissances", headers=h, json={"titre": "t", "contenu": gros}).status_code == 413
+    from app.telephonie.session_appel import MAX_QUESTIONS_PAR_APPEL, MAX_RESERVATIONS_PAR_APPEL
+    assert MAX_RESERVATIONS_PAR_APPEL <= 3 and MAX_QUESTIONS_PAR_APPEL <= 5
+    from app.notifications import code_liaison
+    assert len(code_liaison(1).split("-")[-1]) == 10
