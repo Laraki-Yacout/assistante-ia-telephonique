@@ -80,28 +80,100 @@ class GroqSTT:
         return ("" if est_hallucination(texte) else texte), langue
 
 
+def _options_modele(modele: str, max_tokens: int) -> dict:
+    """Réglages propres à chaque famille de modèles.
+    Les modèles « qui réfléchissent » (gpt-oss, qwen3) réfléchissent avant de répondre : au téléphone on veut
+    la réflexion la plus courte possible, et jamais lue à voix haute."""
+    if "gpt-oss" in modele:
+        # la réflexion compte dans max_tokens : on laisse de la marge pour qu'il reste de la place à la réponse
+        return {"max_tokens": max_tokens + 700,
+                "extra_body": {"reasoning_effort": "low", "include_reasoning": False}}
+    if "qwen" in modele:
+        return {"max_tokens": max_tokens, "extra_body": {"reasoning_effort": "none", "reasoning_format": "hidden"}}
+    return {"max_tokens": max_tokens}
+
+
+def _sans_reflexion(morceaux_texte: list[str]) -> str:
+    """Retire un éventuel bloc <think>…</think> (modèles qui écrivent leur réflexion dans la réponse)."""
+    import re
+    return re.sub(r"<think>.*?(</think>|$)", "", "".join(morceaux_texte), flags=re.DOTALL)
+
+
 class _LLMCompatibleOpenAI:
-    """Cerveau en ligne utilisant le format d'API d'OpenAI (Groq, Mistral...)."""
+    """Cerveau en ligne utilisant le format d'API d'OpenAI (Groq, Mistral...).
+    Si le modèle choisi a été retiré par le fournisseur, on passe tout seul au suivant de la liste de secours."""
+
+    MODELES_DE_SECOURS: tuple[str, ...] = ()
 
     def __init__(self, url: str, cle: str, modele: str):
         from openai import AsyncOpenAI
         self.modele = modele
         self.client = AsyncOpenAI(api_key=cle, base_url=url, timeout=20, max_retries=1)
 
+    def _modele_suivant(self, erreur: Exception) -> bool:
+        """Vrai si l'erreur dit que le modèle n'existe plus et qu'un autre modèle a été choisi."""
+        texte = str(erreur).lower()
+        if not any(m in texte for m in ("model_not_found", "decommissioned", "does not exist", "not found",
+                                         "deprecated", "no longer supported", "unsupported")):
+            return False
+        restants = [m for m in self.MODELES_DE_SECOURS if m != self.modele]
+        if not restants:
+            return False
+        log.warning("Modèle %s indisponible (%s) : passage à %s", self.modele, erreur, restants[0])
+        self.MODELES_DE_SECOURS = tuple(m for m in self.MODELES_DE_SECOURS if m != self.modele)
+        self.modele = restants[0]
+        return True
+
+    async def _creer(self, messages, max_tokens: int, **options):
+        for _ in range(len(self.MODELES_DE_SECOURS) + 1):
+            try:
+                return await self.client.chat.completions.create(
+                    model=self.modele, messages=messages, **_options_modele(self.modele, max_tokens), **options)
+            except Exception as e:
+                if not self._modele_suivant(e):
+                    raise
+        raise RuntimeError("Aucun modèle disponible")
+
     async def flux(self, messages: list[dict]) -> AsyncIterator[str]:
-        reponse = await self.client.chat.completions.create(
-            model=self.modele, messages=messages, stream=True, temperature=0.6, max_tokens=250)
+        reponse = await self._creer(messages, 250, stream=True, temperature=0.6)
+        dans_reflexion, tampon = False, ""
         async for morceau in reponse:
-            if morceau.choices and morceau.choices[0].delta.content:
-                yield morceau.choices[0].delta.content
+            if not (morceau.choices and morceau.choices[0].delta.content):
+                continue
+            tampon += morceau.choices[0].delta.content
+            # on ne laisse jamais passer une réflexion <think>…</think> vers la voix
+            while tampon:
+                if dans_reflexion:
+                    fin = tampon.find("</think>")
+                    if fin < 0:
+                        tampon = tampon[-8:]
+                        break
+                    tampon, dans_reflexion = tampon[fin + 8:], False
+                else:
+                    debut = tampon.find("<think>")
+                    if debut < 0:
+                        # on garde de côté un début possible de « <think> » coupé entre deux morceaux
+                        dernier = tampon.rfind("<")
+                        garde = dernier if dernier >= 0 and "<think>".startswith(tampon[dernier:]) else len(tampon)
+                        if garde > 0:
+                            yield tampon[:garde]
+                        tampon = tampon[garde:]
+                        break
+                    if debut:
+                        yield tampon[:debut]
+                    tampon, dans_reflexion = tampon[debut + 7:], True
+        if tampon and not dans_reflexion:
+            yield tampon
 
     async def completer(self, messages: list[dict]) -> str:
-        reponse = await self.client.chat.completions.create(
-            model=self.modele, messages=messages, temperature=0.3, max_tokens=400)
-        return reponse.choices[0].message.content or ""
+        reponse = await self._creer(messages, 400, temperature=0.3)
+        return _sans_reflexion([reponse.choices[0].message.content or ""]).strip()
 
 
 class GroqLLM(_LLMCompatibleOpenAI):
+    # du meilleur au plus léger ; utilisés seulement si le modèle choisi a été retiré par Groq
+    MODELES_DE_SECOURS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+
     def __init__(self):
         _verifier_cle()
         super().__init__(GROQ_URL, reglages.groq_cle, reglages.groq_modele_llm)

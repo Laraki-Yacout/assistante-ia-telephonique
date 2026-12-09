@@ -30,7 +30,8 @@ class Reglages(BaseSettings):
 
     # Groq (gratuit, sans carte bancaire : https://console.groq.com/keys)
     groq_cle: str = ""
-    groq_modele_llm: str = "llama-3.3-70b-versatile"
+    # llama-3.3-70b-versatile a été arrêté par Groq le 16 août 2026 : remplacé par gpt-oss-120b
+    groq_modele_llm: str = "openai/gpt-oss-120b"
     groq_modele_stt: str = "whisper-large-v3-turbo"
 
     # Voix Microsoft Edge (gratuites, sans compte)

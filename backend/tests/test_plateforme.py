@@ -1201,3 +1201,40 @@ def test_securite_attaques_supplementaires(api):
     assert MAX_RESERVATIONS_PAR_APPEL <= 3 and MAX_QUESTIONS_PAR_APPEL <= 5
     from app.notifications import code_liaison
     assert len(code_liaison(1).split("-")[-1]) == 10
+
+
+def test_cerveau_groq_modele_retire_et_reflexion_cachee():
+    """Groq retire régulièrement des modèles : la plateforme passe toute seule au suivant,
+    et la réflexion des modèles « qui réfléchissent » n'est jamais lue à voix haute."""
+    import asyncio
+    from types import SimpleNamespace as N
+    from app.voix import en_ligne
+
+    class Flux:
+        def __init__(self, morceaux):
+            self.morceaux = morceaux
+
+        def __aiter__(self):
+            async def g():
+                for m in self.morceaux:
+                    yield N(choices=[N(delta=N(content=m))])
+            return g()
+
+    class API:
+        modeles = []
+
+        async def create(self, model, messages, **options):
+            self.modeles.append((model, options))
+            if model == "llama-3.3-70b-versatile":
+                raise Exception("Error code: 400 - The model has been decommissioned (model_decommissioned)")
+            return Flux(["<thi", "nk>je réfléchis</thi", "nk>Bonjour ! Demain à ", "dix heures, ça vous va ?"])
+
+    llm = en_ligne.GroqLLM.__new__(en_ligne.GroqLLM)
+    llm.modele, api = "llama-3.3-70b-versatile", API()
+    llm.client = N(chat=N(completions=api))
+
+    async def lire():
+        return "".join([m async for m in llm.flux([{"role": "user", "content": "J'ai mal à une dent"}])])
+    assert asyncio.run(lire()) == "Bonjour ! Demain à dix heures, ça vous va ?"
+    assert llm.modele == "openai/gpt-oss-120b"
+    assert api.modeles[-1][1]["extra_body"] == {"reasoning_effort": "low", "include_reasoning": False}
