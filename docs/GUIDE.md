@@ -138,7 +138,7 @@ Trois services gratuits remplacent les moteurs de ton PC : la conversation devie
 | Rôle | Service gratuit | Avantage |
 |---|---|---|
 | Oreilles | Groq — Whisper Large v3 Turbo | comprend beaucoup mieux, en une fraction de seconde |
-| Cerveau | Groq — Llama 3.3 70B (+ Mistral en secours automatique) | bien plus intelligent, répond en moins d'une seconde |
+| Cerveau | Groq — gpt-oss-120b, puis gpt-oss-20b et Qwen 3.8 si un quota est atteint (+ Mistral en secours) | bien plus intelligent, répond en moins d'une seconde |
 | Voix | Voix neuronales Microsoft Edge | voix humaines, 8 voix françaises au choix |
 
 1. Crée une clé gratuite sur https://console.groq.com/keys (connexion Google possible, sans carte bancaire).
