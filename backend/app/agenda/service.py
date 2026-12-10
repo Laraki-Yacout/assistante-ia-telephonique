@@ -65,19 +65,14 @@ def texte_pour_ia(client_id: int, numero_appelant: str = "", depuis: datetime | 
                    if len(numero) >= 8 else "- Demande le numéro de téléphone de la personne.\n")
     return f"""
 
-=== AGENDA : PRISE DE RENDEZ-VOUS ===
-Nous sommes le {date_orale(maintenant_local)}. Durée d'un rendez-vous : {duree} minutes.
-Créneaux LIBRES (ne propose jamais d'autre horaire) :
+=== AGENDA ===
+Nous sommes le {date_orale(maintenant_local)}. Rendez-vous de {duree} minutes.
+Créneaux LIBRES (aucun autre horaire possible) :
 {resume_creneaux(creneaux(client_id, depuis))}
-
-Pour prendre un rendez-vous :
-- Propose 2 ou 3 créneaux à la fois, pas plus, en commençant par les plus proches de ce que veut la personne.
-- Il te faut : le nom de la personne, son numéro de téléphone, le motif, et son accord sur le créneau.
-{info_numero}- Quand la personne a accepté un créneau, confirme-lui le rendez-vous à voix haute, puis écris À LA FIN
-  de ta réponse, exactement sur ce modèle (ce texte entre crochets n'est pas lu, il sert à réserver) :
-  [RDV: AAAA-MM-JJ HH:MM | Nom Prénom | numéro | motif]
-  Exemple : [RDV: 2026-12-15 10:30 | Karim El Idrissi | 0661234567 | détartrage]
-- N'écris ce code qu'une seule fois par rendez-vous.
+- Propose 2 ou 3 créneaux, les plus proches de ce que veut la personne.
+- Il faut : nom, téléphone, motif, accord sur le créneau.
+{info_numero}- Une fois le créneau accepté, confirme à voix haute puis écris à la fin, une seule fois :
+  [RDV: AAAA-MM-JJ HH:MM | Nom Prénom | numéro | motif]   ex. [RDV: 2026-12-15 10:30 | Karim Idrissi | 0661234567 | détartrage]
 """
 
 

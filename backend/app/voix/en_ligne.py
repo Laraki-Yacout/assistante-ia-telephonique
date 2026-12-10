@@ -108,31 +108,56 @@ class _LLMCompatibleOpenAI:
     def __init__(self, url: str, cle: str, modele: str):
         from openai import AsyncOpenAI
         self.modele = modele
-        self.client = AsyncOpenAI(api_key=cle, base_url=url, timeout=20, max_retries=1)
+        # max_retries=0 : si un modèle est saturé, on passe tout de suite au suivant au lieu d'attendre
+        self.client = AsyncOpenAI(api_key=cle, base_url=url, timeout=20, max_retries=0)
+        self._modeles = list(dict.fromkeys([modele, *self.MODELES_DE_SECOURS]))
+        self._repos: dict[str, float] = {}      # modèle -> heure jusqu'à laquelle son quota est épuisé
 
-    def _modele_suivant(self, erreur: Exception) -> bool:
-        """Vrai si l'erreur dit que le modèle n'existe plus et qu'un autre modèle a été choisi."""
+    @staticmethod
+    def _retire(erreur: Exception) -> bool:
         texte = str(erreur).lower()
-        if not any(m in texte for m in ("model_not_found", "decommissioned", "does not exist", "not found",
-                                         "deprecated", "no longer supported", "unsupported")):
-            return False
-        restants = [m for m in self.MODELES_DE_SECOURS if m != self.modele]
-        if not restants:
-            return False
-        log.warning("Modèle %s indisponible (%s) : passage à %s", self.modele, erreur, restants[0])
-        self.MODELES_DE_SECOURS = tuple(m for m in self.MODELES_DE_SECOURS if m != self.modele)
-        self.modele = restants[0]
-        return True
+        return any(m in texte for m in ("model_not_found", "decommissioned", "does not exist", "not found",
+                                        "deprecated", "no longer supported"))
+
+    @staticmethod
+    def _quota(erreur: Exception) -> float | None:
+        """Secondes d'attente si l'erreur est un quota atteint (429), sinon None."""
+        if getattr(erreur, "status_code", None) != 429 and "rate limit" not in str(erreur).lower():
+            return None
+        reponse = getattr(erreur, "response", None)
+        try:
+            return min(3600.0, float(reponse.headers.get("retry-after")))
+        except (AttributeError, TypeError, ValueError):
+            return 30.0
 
     async def _creer(self, messages, max_tokens: int, **options):
-        for _ in range(len(self.MODELES_DE_SECOURS) + 1):
+        """Essaie les modèles dans l'ordre. Chaque modèle gratuit a son propre quota : quand l'un est saturé,
+        le suivant prend le relais immédiatement, et le premier est réessayé quand son quota revient."""
+        import time
+        maintenant = time.monotonic()
+        prets = [m for m in self._modeles if self._repos.get(m, 0) <= maintenant]
+        ordre = prets or sorted(self._modeles, key=lambda m: self._repos.get(m, 0))[:1]
+        derniere = None
+        for modele in ordre:
             try:
-                return await self.client.chat.completions.create(
-                    model=self.modele, messages=messages, **_options_modele(self.modele, max_tokens), **options)
+                reponse = await self.client.chat.completions.create(
+                    model=modele, messages=messages, **_options_modele(modele, max_tokens), **options)
+                self.modele = modele
+                return reponse
             except Exception as e:
-                if not self._modele_suivant(e):
-                    raise
-        raise RuntimeError("Aucun modèle disponible")
+                derniere = e
+                if self._retire(e):
+                    log.warning("Modèle %s retiré par le fournisseur : il est abandonné", modele)
+                    if len(self._modeles) > 1:
+                        self._modeles.remove(modele)
+                    continue
+                attente = self._quota(e)
+                if attente is not None:
+                    self._repos[modele] = time.monotonic() + attente
+                    log.warning("Quota gratuit atteint pour %s (%.0f s) : modèle suivant", modele, attente)
+                    continue
+                raise
+        raise derniere or RuntimeError("Aucun modèle disponible")
 
     async def flux(self, messages: list[dict]) -> AsyncIterator[str]:
         reponse = await self._creer(messages, 250, stream=True, temperature=0.6)
@@ -172,7 +197,9 @@ class _LLMCompatibleOpenAI:
 
 class GroqLLM(_LLMCompatibleOpenAI):
     # du meilleur au plus léger ; utilisés seulement si le modèle choisi a été retiré par Groq
-    MODELES_DE_SECOURS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+    # Chaque modèle gratuit de Groq a son propre quota (8 000 tokens/min, 200 000/jour fin 2026) :
+    # les enchaîner triple la capacité. Du meilleur au plus rapide.
+    MODELES_DE_SECOURS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 
     def __init__(self):
         _verifier_cle()

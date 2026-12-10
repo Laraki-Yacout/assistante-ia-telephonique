@@ -59,7 +59,7 @@ flowchart LR
         direction TB
         S[Session d'appel<br/>détection de parole, interruption]
         S --> STT[Oreilles<br/>Groq Whisper<br/>détection de la langue]
-        S --> LLM[Cerveau<br/>Llama 3.3 70B + Mistral en secours]
+        S --> LLM[Cerveau<br/>gpt-oss-120b, rotation des modèles<br/>+ Mistral en secours]
         S --> TTS[Voix<br/>voix neuronales Edge]
         S --> RAG[Base de connaissances<br/>BM25 + lecture du site web]
         S --> AG[Agenda<br/>créneaux, réservations]
@@ -85,13 +85,13 @@ voir [docs/PROMPTS.md](docs/PROMPTS.md).
 ## Technologies
 
 - **Backend** : Python, FastAPI, SQLAlchemy 2, WebSocket, asyncio, JWT + bcrypt
-- **IA (gratuite, interchangeable)** : Groq (Whisper Large v3 Turbo, Llama 3.3 70B), Mistral, voix Edge ;
+- **IA (gratuite, interchangeable)** : Groq (Whisper Large v3 Turbo ; gpt-oss-120b, gpt-oss-20b et Qwen 3.8 en rotation selon les quotas), Mistral en secours, voix Edge ;
   en local : faster-whisper, Ollama, Piper
 - **Téléphonie** : Asterisk (AudioSocket, AMI, PJSIP)
 - **Données** : SQLite / PostgreSQL, recherche BM25 maison, statistiques et exports CSV
 - **Intégrations** : Google Agenda (compte de service), SMTP, bot Telegram
 - **Front** : HTML/JS sans framework, AudioWorklet (micro 16 kHz), graphiques SVG
-- **Qualité** : 28 tests automatiques (dont 5 de sécurité) (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
+- **Qualité** : 31 tests automatiques (dont 6 de sécurité) (appels de bout en bout avec moteurs simulés), GitHub Actions, Docker Compose
 
 ## Essayer en 2 minutes
 

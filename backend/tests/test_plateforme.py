@@ -1230,7 +1230,8 @@ def test_cerveau_groq_modele_retire_et_reflexion_cachee():
             return Flux(["<thi", "nk>je réfléchis</thi", "nk>Bonjour ! Demain à ", "dix heures, ça vous va ?"])
 
     llm = en_ligne.GroqLLM.__new__(en_ligne.GroqLLM)
-    llm.modele, api = "llama-3.3-70b-versatile", API()
+    en_ligne._LLMCompatibleOpenAI.__init__(llm, "http://x", "cle", "llama-3.3-70b-versatile")
+    api = API()
     llm.client = N(chat=N(completions=api))
 
     async def lire():
@@ -1238,3 +1239,36 @@ def test_cerveau_groq_modele_retire_et_reflexion_cachee():
     assert asyncio.run(lire()) == "Bonjour ! Demain à dix heures, ça vous va ?"
     assert llm.modele == "openai/gpt-oss-120b"
     assert api.modeles[-1][1]["extra_body"] == {"reasoning_effort": "low", "include_reasoning": False}
+
+
+
+def test_cerveau_groq_rotation_quand_quota_atteint():
+    """Quota gratuit atteint (429) sur un modèle : le suivant répond tout de suite, sans attendre,
+    et le premier est réessayé quand son quota revient."""
+    import asyncio
+    from types import SimpleNamespace as N
+    from app.voix import en_ligne
+
+    class Quota(Exception):
+        status_code = 429
+        response = N(headers={"retry-after": "12"})
+
+    class API:
+        def __init__(self):
+            self.essais = []
+
+        async def create(self, model, messages, **options):
+            self.essais.append(model)
+            if model == "openai/gpt-oss-120b":
+                raise Quota("Rate limit reached for model openai/gpt-oss-120b")
+            return N(choices=[N(message=N(content=f"réponse de {model}"))])
+
+    llm = en_ligne.GroqLLM.__new__(en_ligne.GroqLLM)
+    en_ligne._LLMCompatibleOpenAI.__init__(llm, "http://x", "cle", "openai/gpt-oss-120b")
+    api = API()
+    llm.client = N(chat=N(completions=api))
+    assert asyncio.run(llm.completer([])) == "réponse de openai/gpt-oss-20b"
+    assert api.essais == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    asyncio.run(llm.completer([]))                       # pendant le repos, on ne réessaie pas le modèle saturé
+    assert api.essais[-1] == "openai/gpt-oss-20b" and api.essais.count("openai/gpt-oss-120b") == 1
+    assert llm.client is not None and en_ligne._options_modele("qwen/qwen3.8-27b", 250)["extra_body"]["reasoning_effort"] == "none"

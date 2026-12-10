@@ -75,15 +75,16 @@ def date_orale(d: datetime) -> str:
     return f"{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]} à {heure_orale(d)}"
 
 
-def resume_creneaux(libres: list[datetime], max_par_jour: int = 12) -> str:
-    """Liste compacte par jour, pour l'IA."""
+def resume_creneaux(libres: list[datetime], max_par_jour: int = 10) -> str:
+    """Liste compacte par jour, pour l'IA (« 9h, 9h30 » : 3 fois moins de mots que « neuf heures trente »,
+    donc une réponse plus rapide ; l'IA les dit quand même en toutes lettres)."""
     par_jour: dict = {}
     for d in libres:
         par_jour.setdefault(d.date(), []).append(d)
     lignes = []
     for jour, liste in par_jour.items():
         premier = liste[0]
-        heures = ", ".join(heure_orale(d) for d in liste[:max_par_jour])
+        heures = ", ".join(f"{d.hour}h{d.minute:02d}" if d.minute else f"{d.hour}h" for d in liste[:max_par_jour])
         lignes.append(f"- {JOURS[premier.weekday()]} {premier.day} {MOIS[premier.month - 1]} "
                       f"({jour.isoformat()}) : {heures}")
     return "\n".join(lignes) or "- Aucun créneau libre dans les prochains jours."
