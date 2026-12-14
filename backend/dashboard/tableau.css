@@ -1,0 +1,70 @@
+:root { --fond:#f5f6f8; --carte:#fff; --texte:#1d2330; --doux:#6b7280; --accent:#2f5bea; --bord:#e3e6eb; --ok:#14804a; --ko:#c0392b; --att:#a15c00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--fond); color:var(--texte); }
+  header { background:var(--carte); border-bottom:1px solid var(--bord); padding:14px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:17px; margin:0; } header small { color:var(--doux); font-weight:400; margin-left:8px; }
+  main { max-width:1000px; margin:24px auto; padding:0 16px; }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:20px; margin-bottom:16px; }
+  h2 { font-size:16px; margin:0 0 6px; } .aide { color:var(--doux); font-size:13px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--doux); margin:10px 0 4px; }
+  input, textarea, select { width:100%; padding:9px 10px; border:1px solid var(--bord); border-radius:7px; font:inherit; font-size:14px; background:#fff; }
+  textarea { min-height:260px; font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+  textarea.court { min-height:110px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:7px; padding:9px 16px; font:inherit; font-size:14px; cursor:pointer; white-space:nowrap; }
+  button.secondaire { background:transparent; color:var(--accent); border:1px solid var(--bord); }
+  button.petit { padding:5px 10px; font-size:13px; }
+  button.danger { color:var(--ko); }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--bord); vertical-align:middle; }
+  th { color:var(--doux); font-weight:500; font-size:12px; text-transform:uppercase; }
+  td select { width:auto; padding:5px 8px; }
+  tr.cliquable { cursor:pointer; } tr.cliquable:hover { background:#f0f3ff; }
+  .onglets { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .onglets button { background:transparent; color:var(--doux); border:1px solid transparent; }
+  .onglets button.actif { background:var(--carte); color:var(--texte); border-color:var(--bord); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .stat { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:16px; }
+  .stat b { display:block; font-size:24px; } .stat span { color:var(--doux); font-size:13px; }
+  .chat { height:340px; overflow-y:auto; border:1px solid var(--bord); border-radius:7px; padding:12px; background:var(--fond); margin-bottom:10px; }
+  .bulle { unicode-bidi:plaintext; max-width:75%; padding:8px 12px; border-radius:12px; margin:6px 0; font-size:14px; line-height:1.4; }
+  .bulle.ia { background:var(--carte); border:1px solid var(--bord); }
+  .bulle.appelant { background:var(--accent); color:#fff; margin-left:auto; }
+  .ligne { display:flex; gap:8px; align-items:flex-end; } .ligne > * { flex:1; } .ligne > button, .ligne > .fixe { flex:0 0 auto; }
+  .msg { font-size:13px; margin-top:8px; } .msg.ok { color:var(--ok); } .msg.ko { color:var(--ko); }
+  .badge { font-size:12px; padding:2px 8px; border-radius:20px; background:#eef0f3; color:var(--doux); white-space:nowrap; }
+  .badge.vert { background:#e8f5ee; color:var(--ok); } .badge.rouge { background:#fbeaea; color:var(--ko); }
+  .badge.orange { background:#fdf3e3; color:var(--att); } .badge.bleu { background:#e9efff; color:var(--accent); }
+  .badge.violet { background:#f1e9fe; color:#6d28d9; } .badge.sarcelle { background:#e0f5f3; color:#0f766e; }
+  .sous { display:block; font-size:12px; color:var(--doux); margin-top:3px; }
+  tr.annule td { opacity:.55; } tr.annule td:first-child { text-decoration:line-through; }
+  .legende { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .resume { color:var(--doux); font-size:13px; }
+  .campagne { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .heures { display:flex; gap:8px; align-items:center; font-size:14px; } .heures input { width:70px; }
+  .bouton-lien { display:inline-block; text-decoration:none; border:1px solid var(--bord); border-radius:7px; padding:9px 16px; font-size:14px; color:var(--accent); }
+  .appel-vocal { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#f0f3ff; border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:14px; }
+  .viz { --serie-1:#257de0; --serie-2:#f47230; --neutre:#c4c8cf; --negatif:#ec4647; --grille:#eceef1; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:14px 16px; }
+  .kpi b { display:block; font-size:26px; letter-spacing:-.01em; } .kpi span { color:var(--doux); font-size:13px; }
+  .kpi small { display:block; color:var(--doux); font-size:12px; margin-top:2px; }
+  .grille-viz { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:16px; }
+  .legende-viz { display:flex; gap:14px; font-size:12px; color:var(--doux); margin:4px 0 8px; }
+  .legende-viz i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  svg.graphe { width:100%; height:auto; display:block; } svg.graphe text { fill:#6b7280; font-size:11px; }
+  svg.graphe rect.barre:hover { opacity:.75; }
+  .periode button { background:transparent; color:var(--doux); border:1px solid var(--bord); padding:6px 12px; }
+  .periode button.actif { background:var(--texte); color:#fff; border-color:var(--texte); }
+  .en-direct { display:inline-flex; align-items:center; gap:6px; color:#c0392b; font-weight:600; font-size:12px; }
+  .en-direct::before { content:""; width:8px; height:8px; border-radius:50%; background:#ec4647; animation:pouls 1.2s infinite; }
+  @keyframes pouls { 50% { opacity:.25; } }
+  select.modele { width:auto; max-width:250px; font-size:13px; padding:5px 8px; }
+  .roi { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; align-items:end; }
+  .roi input { width:110px; }
+  .bouton-lien { white-space:nowrap; }
+  body.admin main { max-width:1240px; }
+  #vueAdmin .carte:last-child { overflow-x:auto; }
+  #vueAdmin table td:nth-child(3) { white-space:nowrap; }
+  .cache { display:none !important; }
+  #connexion { max-width:380px; margin:80px auto; }

@@ -57,6 +57,7 @@ app.include_router(interne.router)
 app.include_router(web.router)
 app.include_router(parametres.router)
 app.include_router(statistiques.router)
+app.include_router(statistiques.routeur_admin)
 
 
 @app.get("/api/sante")
@@ -77,10 +78,18 @@ async def pages_toujours_a_jour(request, call_next):
     reponse = await call_next(request)
     for nom, valeur in EN_TETES_SECURITE.items():
         reponse.headers.setdefault(nom, valeur)
-    if reponse.headers.get("content-type", "").startswith("text/html"):
-        reponse.headers["Cache-Control"] = "no-cache"
+    type_contenu = reponse.headers.get("content-type", "")
+    if type_contenu.startswith(("text/html", "text/css", "text/javascript", "application/javascript")):
+        reponse.headers["Cache-Control"] = "no-cache"      # revalidé à chaque fois : mises à jour visibles tout de suite
+    if type_contenu.startswith("text/html"):
         reponse.headers["Content-Security-Policy"] = CSP
     return reponse
+
+
+@app.get("/sante", include_in_schema=False)
+def sante():
+    """Pour Docker et les hébergeurs : répond tant que le serveur est en vie."""
+    return {"etat": "ok"}
 
 
 @app.get("/", include_in_schema=False)
