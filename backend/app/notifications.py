@@ -7,14 +7,12 @@
 
 import hashlib
 import hmac
-import json
 import logging
 import smtplib
-import urllib.parse
-import urllib.request
 from email.message import EmailMessage
 from functools import lru_cache
 
+import httpx
 from sqlalchemy import select
 
 from .agenda.creneaux import date_orale
@@ -48,9 +46,9 @@ def envoyer_email(destinataire: str, sujet: str, texte: str):
 
 def _telegram(methode: str, **params) -> dict:
     url = f"https://api.telegram.org/bot{reglages.telegram_bot_token}/{methode}"
-    donnees = urllib.parse.urlencode(params).encode() if params else None
-    with urllib.request.urlopen(url, data=donnees, timeout=15) as rep:
-        return json.loads(rep.read())
+    reponse = httpx.post(url, data=params, timeout=15)
+    reponse.raise_for_status()
+    return reponse.json()
 
 
 def envoyer_telegram(chat_id: str, texte: str):

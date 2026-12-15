@@ -1272,3 +1272,30 @@ def test_cerveau_groq_rotation_quand_quota_atteint():
     asyncio.run(llm.completer([]))                       # pendant le repos, on ne réessaie pas le modèle saturé
     assert api.essais[-1] == "openai/gpt-oss-20b" and api.essais.count("openai/gpt-oss-120b") == 1
     assert llm.client is not None and en_ligne._options_modele("qwen/qwen3.8-27b", 250)["extra_body"]["reasoning_effort"] == "none"
+
+
+
+def test_entrepot_de_donnees_power_bi(api):
+    """Export en schéma en étoile : faits + dimensions reliés par des clés, pour Power BI ou DuckDB."""
+    import csv as csvmod
+    import io
+    import zipfile
+    from app.demo import creer_donnees_demo
+    creer_donnees_demo()
+    h = entete(connecter(api, "boutique@demo.ma", "demo1234"))
+    r = api.get("/api/moi/export/entrepot.zip", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert set(z.namelist()) == {"fait_appels.csv", "fait_rendez_vous.csv", "dim_date.csv", "dim_client.csv", "LISEZMOI.txt"}
+    lire = lambda nom: list(csvmod.DictReader(io.StringIO(z.read(nom).decode("utf-8-sig"))))
+    appels, dates, clients = lire("fait_appels.csv"), lire("dim_date.csv"), lire("dim_client.csv")
+    assert len(appels) > 50 and len(clients) == 1 and clients[0]["secteur"] == "ecommerce"
+    ids_dates = {d["date_id"] for d in dates}
+    assert all(a["date_id"] in ids_dates for a in appels)                 # intégrité référentielle
+    assert {a["client_id"] for a in appels} == {clients[0]["client_id"]}  # aucune donnée d'un autre client
+    jours = sorted(int(d["date_id"]) for d in dates)
+    assert len(jours) == len(set(jours))                                   # calendrier sans doublon
+    admin = entete(connecter(api, "admin@test.ma", "admin-test"))
+    tout = zipfile.ZipFile(io.BytesIO(api.get("/api/admin/export/entrepot.zip", headers=admin).content))
+    assert len(list(csvmod.DictReader(io.StringIO(tout.read("dim_client.csv").decode("utf-8-sig"))))) >= 4
+    assert api.get("/api/admin/export/entrepot.zip", headers=h).status_code == 403

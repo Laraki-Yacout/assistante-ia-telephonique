@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.db
+.cle_secrete
+google*.json
+tests/
+.pytest_cache/

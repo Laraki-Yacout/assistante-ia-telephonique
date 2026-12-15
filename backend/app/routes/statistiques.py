@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..agenda.creneaux import fuseau, lire_jours, lire_plages
 from ..database import get_db
 from ..models import Appel, Client, Contact, QuestionSansReponse, RendezVous
-from ..securite import client_connecte
+from ..securite import client_connecte, exiger_admin
 
 router = APIRouter(prefix="/api/moi", tags=["statistiques"])
 
@@ -173,3 +173,105 @@ def exporter_rendez_vous(client: Client = Depends(client_connecte), db: Session 
                 ["debut", "nom", "telephone", "motif", "statut", "annule_par", "reserve_le", "source", "rappel"],
                 [[_local(r.debut), r.nom, r.telephone, r.motif, r.statut, r.annule_par or "", _local(r.cree_le),
                   r.source, r.rappel_statut] for r in rdvs])
+
+
+# ---------------------------------------------------------------- entrepôt de données (schéma en étoile)
+JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+           "novembre", "décembre"]
+LISEZMOI = """Entrepôt de données de la plateforme : schéma en étoile prêt pour Power BI, Excel ou DuckDB.
+
+Tables de faits
+  fait_appels.csv       un appel par ligne (sens, durée, motif, humeur, résultat, langue)
+  fait_rendez_vous.csv  un rendez-vous par ligne (origine, statut, rappel de la veille, délai de réservation)
+Dimensions
+  dim_date.csv          un jour par ligne (année, mois, semaine, jour de la semaine, week-end)
+  dim_client.csv        une entreprise cliente par ligne (secteur, mode, multilingue)
+
+Relations (Power BI : Modèle > glisser la colonne d'une table sur l'autre)
+  fait_appels.date_id       -> dim_date.date_id
+  fait_appels.client_id     -> dim_client.client_id
+  fait_rendez_vous.date_id  -> dim_date.date_id
+  fait_rendez_vous.client_id -> dim_client.client_id
+
+Exemples de mesures DAX
+  Appels = COUNTROWS(fait_appels)
+  Taux RDV = DIVIDE(CALCULATE([Appels], fait_appels[resultat] = "rdv_pris"), [Appels])
+  Durée moyenne (min) = AVERAGE(fait_appels[duree_secondes]) / 60
+"""
+
+
+def _id_date(d: datetime) -> int:
+    local = _utc(d).astimezone(fuseau())
+    return local.year * 10000 + local.month * 100 + local.day
+
+
+def entrepot_zip(db: Session, clients: list[Client]) -> bytes:
+    """Construit le zip de l'entrepôt (faits + dimensions) pour une ou plusieurs entreprises."""
+    import zipfile
+    from datetime import date
+    ids = [c.id for c in clients]
+    appels = db.scalars(select(Appel).where(Appel.client_id.in_(ids), Appel.statut != "en_attente")).all()
+    rdvs = db.scalars(select(RendezVous).where(RendezVous.client_id.in_(ids))).all()
+    tz = fuseau()
+
+    def csv_texte(entetes, lignes) -> str:
+        tampon = io.StringIO()
+        ecrivain = csv.writer(tampon)
+        ecrivain.writerow(entetes)
+        ecrivain.writerows([[_cellule(v) for v in ligne] for ligne in lignes])
+        return "\ufeff" + tampon.getvalue()
+
+    faits_appels = [[a.id, _id_date(a.debut), _utc(a.debut).astimezone(tz).hour, a.client_id,
+                     "emis" if a.direction == "sortant" else "recu", a.statut, a.duree_secondes, a.motif or "",
+                     a.sentiment or "", a.resultat or "", a.langue or "fr", 1 if a.transfert_vers else 0]
+                    for a in appels]
+    faits_rdv = [[r.id, _id_date(r.debut), r.client_id, r.source, r.statut, r.rappel_statut,
+                  max(0, (_utc(r.debut) - _utc(r.cree_le)).days) if r.cree_le else ""]
+                 for r in rdvs]
+    jours = {_id_date(a.debut) for a in appels} | {_id_date(r.debut) for r in rdvs}
+    if jours:
+        premier, dernier = min(jours), max(jours)
+        d0 = date(premier // 10000, premier // 100 % 100, premier % 100)
+        d1 = date(dernier // 10000, dernier // 100 % 100, dernier % 100)
+        dates = [d0 + timedelta(days=i) for i in range((d1 - d0).days + 1)]
+    else:
+        dates = []
+    dim_date = [[d.year * 10000 + d.month * 100 + d.day, d.isoformat(), d.year, d.month, MOIS_FR[d.month - 1],
+                 d.day, d.isoweekday(), JOURS_FR[d.weekday()], d.isocalendar()[1], 1 if d.weekday() >= 5 else 0]
+                for d in dates]
+    dim_client = [[c.id, c.nom, c.secteur, c.mode, 1 if c.multilingue else 0] for c in clients]
+
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("fait_appels.csv", csv_texte(
+            ["appel_id", "date_id", "heure", "client_id", "sens", "statut", "duree_secondes", "motif", "sentiment",
+             "resultat", "langue", "transfere"], faits_appels))
+        z.writestr("fait_rendez_vous.csv", csv_texte(
+            ["rdv_id", "date_id", "client_id", "origine", "statut", "rappel", "delai_reservation_jours"], faits_rdv))
+        z.writestr("dim_date.csv", csv_texte(
+            ["date_id", "date", "annee", "mois", "nom_mois", "jour", "jour_semaine", "nom_jour", "semaine",
+             "est_weekend"], dim_date))
+        z.writestr("dim_client.csv", csv_texte(["client_id", "nom", "secteur", "mode", "multilingue"], dim_client))
+        z.writestr("LISEZMOI.txt", LISEZMOI)
+    return tampon.getvalue()
+
+
+def _zip(nom: str, contenu: bytes) -> Response:
+    return Response(contenu, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+
+@router.get("/export/entrepot.zip")
+def exporter_entrepot(client: Client = Depends(client_connecte), db: Session = Depends(get_db)):
+    """Toutes les données de l'entreprise en schéma en étoile (faits + dimensions), pour Power BI."""
+    return _zip("entrepot-donnees.zip", entrepot_zip(db, [client]))
+
+
+routeur_admin = APIRouter(prefix="/api/admin", tags=["statistiques"], dependencies=[Depends(exiger_admin)])
+
+
+@routeur_admin.get("/export/entrepot.zip")
+def exporter_entrepot_global(db: Session = Depends(get_db)):
+    """Vue de toute la plateforme : les données de toutes les entreprises, pour comparer les secteurs."""
+    return _zip("entrepot-plateforme.zip", entrepot_zip(db, list(db.scalars(select(Client)).all())))

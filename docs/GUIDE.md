@@ -72,7 +72,7 @@ Si la plateforme tourne dans Docker et Asterisk sur la machine hôte : `AMI_HOTE
 
 N'importe qui peut parler à l'IA **depuis son navigateur**, avec son micro, sans téléphone :
 
-- **Page de démo publique** : http://localhost:8000/demo.html — toutes les assistantes cochées
+- **Page de démo publique** : http://localhost:8000/demo.html, avec toutes les assistantes cochées
   « Démo publique » dans l'espace admin. Boutons « Appeler » (l'IA répond) et « Être appelé·e » (l'IA appelle).
   Transcription en direct, puis résumé à la fin. Le visiteur qui a un casque peut couper la parole à l'IA.
 - **Dans l'espace client** : onglet Tester → « 🎙️ Appel vocal ».
@@ -137,8 +137,8 @@ Trois services gratuits remplacent les moteurs de ton PC : la conversation devie
 
 | Rôle | Service gratuit | Avantage |
 |---|---|---|
-| Oreilles | Groq — Whisper Large v3 Turbo | comprend beaucoup mieux, en une fraction de seconde |
-| Cerveau | Groq — gpt-oss-120b, puis gpt-oss-20b et Qwen 3.8 si un quota est atteint (+ Mistral en secours) | bien plus intelligent, répond en moins d'une seconde |
+| Oreilles | Groq, Whisper Large v3 Turbo | comprend beaucoup mieux, en une fraction de seconde |
+| Cerveau | Groq, gpt-oss-120b, puis gpt-oss-20b et Qwen 3.8 si un quota est atteint (+ Mistral en secours) | bien plus intelligent, répond en moins d'une seconde |
 | Voix | Voix neuronales Microsoft Edge | voix humaines, 8 voix françaises au choix |
 
 1. Crée une clé gratuite sur https://console.groq.com/keys (connexion Google possible, sans carte bancaire).

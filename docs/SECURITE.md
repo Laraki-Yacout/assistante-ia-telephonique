@@ -2,7 +2,7 @@
 
 Audit réalisé en deux temps :
 1. relecture du code, analyse automatique (Bandit) et recherche de failles connues dans les dépendances (pip-audit) ;
-2. test d'intrusion : un script a attaqué une copie de la plateforme en marche, puis un navigateur a tenté des injections de code.
+2. test d'intrusion : j'ai écrit un script qui a attaqué une copie de la plateforme en marche, puis j'ai tenté des injections de code dans le navigateur.
 
 ## Résultat
 
@@ -10,7 +10,7 @@ Audit réalisé en deux temps :
 |---|---|
 | Failles connues dans les dépendances (pip-audit) | aucune |
 | Analyse du code (Bandit) | aucune faille grave ; 2 alertes moyennes examinées, corrigées ou sans risque |
-| Tests de sécurité automatiques | 6 tests, tous réussis (29 tests au total) |
+| Tests de sécurité automatiques | 6 tests, tous réussis (32 tests au total) |
 | Test d'intrusion | 19 attaques essayées, toutes bloquées (détail ci-dessous) |
 
 ## Test d'intrusion

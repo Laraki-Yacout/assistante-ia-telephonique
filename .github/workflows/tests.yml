@@ -1,4 +1,4 @@
-name: Tests
+name: CI
 
 on:
   push:
@@ -20,6 +20,39 @@ jobs:
       - name: Dépendances
         run: |
           pip install -r requirements.txt
-          pip install pytest httpx
+          pip install pytest httpx bandit pip-audit
       - name: Tests
         run: python -m pytest -q
+      - name: Analyse de sécurité du code (Bandit)
+        run: bandit -q -r app -ll
+      - name: Failles connues dans les dépendances (pip-audit)
+        run: pip-audit -r requirements.txt
+
+  image-docker:
+    # Après des tests réussis sur main : image Docker publiée sur GitHub Container Registry (gratuit)
+    needs: tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
