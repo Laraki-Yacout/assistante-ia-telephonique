@@ -17,7 +17,7 @@ Chaque entreprise a son propre espace, et tout tourne avec des services gratuits
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
-![Démo publique](docs/captures/demo.png)
+![Visite de la plateforme](docs/visite.gif)
 
 ## Ce que fait l'assistante
 
