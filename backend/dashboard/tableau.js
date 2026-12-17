@@ -501,7 +501,7 @@ async function chargerConnaissances() {
   afficherCompteQuestions(questions.length);
   $("carteQuestions").classList.toggle("cache", !questions.length);
   $("listeQuestions").innerHTML = questions.map(q => `<div style="border-top:1px solid var(--bord);padding:12px 0">
-      <b>« ${echapper(q.question)} »</b> <span class="resume">— ${dateFr(q.cree_le)}</span>
+      <b>« ${echapper(q.question)} »</b> <span class="resume">· ${dateFr(q.cree_le)}</span>
       <div class="ligne" style="margin-top:8px">
         <input id="rep${q.id}" placeholder="Ta réponse (l'IA la dira avec ses mots)">
         <button onclick="repondreQuestion(${q.id})">Enregistrer</button>
@@ -662,7 +662,7 @@ function basculerAppelVocal() {
     onErreur: (m) => { $("etatVocal").textContent = "⚠️ " + m; },
     onFin: () => {
       appelVocal = null; $("boutonVocal").textContent = "🎙️ Appel vocal";
-      if (!$("etatVocal").textContent.startsWith("⚠️")) $("etatVocal").textContent = "📞 Appel terminé — il est enregistré dans l'onglet Appels.";
+      if (!$("etatVocal").textContent.startsWith("⚠️")) $("etatVocal").textContent = "📞 Appel terminé, il est enregistré dans l'onglet Appels.";
     },
   });
   $("boutonVocal").textContent = "Raccrocher";

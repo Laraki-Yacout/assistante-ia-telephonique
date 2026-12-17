@@ -100,7 +100,17 @@ Pour le prompt, je me suis basée sur les guides de Vapi, ElevenLabs et OpenAI :
 
 Le plus dur a été la latence : au début, avec les moteurs en local sur mon PC, une réponse prenait plus d'une minute.
 En passant sur Groq, en raccourcissant le prompt d'un quart et en envoyant la voix phrase par phrase,
-la réponse arrive maintenant en une seconde environ.
+la réponse arrive maintenant en une à deux secondes.
+Mesuré sur mon PC (5 questions en français, darija et anglais, 3 phrases à lire) :
+
+| Étape | Temps mesuré |
+|---|---|
+| Réponse du modèle (gpt-oss-120b sur Groq) | 0,29 s en médiane (0,22 à 0,40 s ; 0,96 s pour la toute première) |
+| Voix d'une phrase complète (Edge) | 1,2 s (2,8 s pour la toute première) |
+
+Pendant un appel, la voix est produite phrase par phrase pendant que le modèle continue d'écrire,
+donc la personne entend le début de la réponse avant que tout soit prêt.
+
 J'ai aussi dû gérer les quotas gratuits : quand un modèle est saturé ou retiré, la plateforme passe au suivant toute seule.
 
 ## Volet données
