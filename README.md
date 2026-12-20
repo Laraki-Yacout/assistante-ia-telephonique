@@ -199,6 +199,11 @@ Je préfère être claire sur ce qui n'est pas encore prouvé :
 - Les quotas gratuits limitent le volume (environ 1 000 réponses par jour et par modèle chez Groq).
   Pour de vrais clients, il faudrait passer sur une offre payante.
 
+## Historique
+
+J'ai développé le projet en local sur mon PC à partir de fin septembre 2026,
+puis je l'ai publié sur GitHub quand la première version complète était stable.
+
 ## Licence
 
 MIT. Projet réalisé par **Yacout Laraki**, étudiante en master Big Data & Cloud Computing.
